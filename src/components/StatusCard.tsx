@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, RefreshCw, Sparkles } from 'lucide-react';
 import { PLAN_LIMITS, ShopConfig } from '../types';
 import { downloadDataUrl, drawRoundedRect, loadImageSafe, wrapTextLines } from '../utils/canvasDraw';
@@ -6,202 +6,289 @@ import { formatINR } from '../utils/whatsapp';
 
 interface StatusCardProps {
   config: ShopConfig;
+  shopSlug?: string;
 }
 
-export function StatusCard({ config }: StatusCardProps) {
+export function StatusCard({ config, shopSlug = '' }: StatusCardProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [offerText, setOfferText] = useState(config.top_offer);
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [rendering, setRendering] = useState(false);
+  const [renderError, setRenderError] = useState('');
+  const [statusToast, setStatusToast] = useState('');
 
   useEffect(() => {
     setOfferText(config.top_offer);
   }, [config.top_offer]);
 
-  const effectiveLimit = config.product_limit || PLAN_LIMITS[config.plan] || PLAN_LIMITS.Free;
-  const planItems = config.items.slice(0, effectiveLimit);
-  const top3 = planItems.filter((i) => i.in_stock).slice(0, 3);
-  const displayTop3 = top3.length >= 3 ? top3 : planItems.slice(0, 3);
+  // Memoized so renderCanvas does NOT re-run in an infinite loop on every render
+  const displayTop3 = useMemo(() => {
+    const effectiveLimit = config.product_limit || PLAN_LIMITS[config.plan] || PLAN_LIMITS.Free;
+    const planItems = config.items.slice(0, effectiveLimit);
+    const inStock = planItems.filter((i) => i.in_stock).slice(0, 3);
+    return inStock.length >= 3 ? inStock : planItems.slice(0, 3);
+  }, [config.items, config.plan, config.product_limit]);
 
   const renderCanvas = useCallback(async () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     setRendering(true);
+    setRenderError('');
 
-    // 9:16 crisp WhatsApp Status resolution
-    const W = 1080;
-    const H = 1920;
-    canvas.width = W;
-    canvas.height = H;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
       setRendering(false);
-      return;
-    }
+      setRenderError('Poster took too long to load. Try again.');
+    }, 10000);
 
-    // Warm creamy background (zero dark cards!)
-    ctx.fillStyle = '#FAF7F2';
-    ctx.fillRect(0, 0, W, H);
+    try {
+      const W = 1080;
+      const H = 1920;
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        throw new Error('Canvas not available');
+      }
 
-    // Soft warm decorative circles
-    ctx.fillStyle = '#EFE9DF';
-    ctx.beginPath();
-    ctx.arc(980, 140, 260, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(100, 1780, 240, 0, Math.PI * 2);
-    ctx.fill();
+      // Warm creamy background
+      ctx.fillStyle = '#FAF7F2';
+      ctx.fillRect(0, 0, W, H);
 
-    // Top Forest Green accent strip
-    ctx.fillStyle = '#15803D';
-    ctx.fillRect(0, 0, W, 28);
+      ctx.fillStyle = '#EFE9DF';
+      ctx.beginPath();
+      ctx.arc(980, 140, 260, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(100, 1780, 240, 0, Math.PI * 2);
+      ctx.fill();
 
-    // Shop header
-    const logoImg = await loadImageSafe(config.shop_photo);
-    drawRoundedRect(ctx, 84, 96, 152, 152, 34);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#E6DFD3';
-    ctx.stroke();
+      ctx.fillStyle = '#15803D';
+      ctx.fillRect(0, 0, W, 28);
 
-    if (logoImg) {
-      ctx.save();
-      drawRoundedRect(ctx, 88, 100, 144, 144, 30);
-      ctx.clip();
-      ctx.drawImage(logoImg, 88, 100, 144, 144);
-      ctx.restore();
-    }
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#1F2937';
-    ctx.font = '800 56px "Plus Jakarta Sans", system-ui, sans-serif';
-    const nameLines = wrapTextLines(ctx, config.shop_name, 720, 2);
-    let hy = 160;
-    nameLines.forEach((line) => {
-      ctx.fillText(line, 268, hy);
-      hy += 62;
-    });
-    ctx.fillStyle = '#15803D';
-    ctx.font = '700 32px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText(config.town, 268, hy + 2);
-
-    // TOP OFFER card (light warm tint, Forest Green border)
-    drawRoundedRect(ctx, 84, 308, W - 168, 224, 36);
-    ctx.fillStyle = '#ECFDF5';
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#15803D';
-    ctx.stroke();
-
-    drawRoundedRect(ctx, 128, 342, 220, 48, 24);
-    ctx.fillStyle = '#15803D';
-    ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '800 24px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('TOP OFFER', 238, 375);
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#1F2937';
-    ctx.font = '800 40px "Plus Jakarta Sans", system-ui, sans-serif';
-    const offerLines = wrapTextLines(
-      ctx,
-      offerText.trim() || 'Fresh stock ready — message us today!',
-      W - 256,
-      2
-    );
-    let oy = 446;
-    offerLines.forEach((line) => {
-      ctx.fillText(line, 128, oy);
-      oy += 50;
-    });
-
-    // Section title
-    ctx.fillStyle = '#57534E';
-    ctx.font = '800 30px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText('TOP 3 ITEMS TODAY', 84, 608);
-
-    // Top 3 item cards (white cards on cream)
-    let cy = 640;
-    for (let i = 0; i < displayTop3.length; i++) {
-      const item = displayTop3[i];
-      const cardH = 266;
-
-      drawRoundedRect(ctx, 84, cy, W - 168, cardH, 34);
+      const logoImg = await loadImageSafe(config.shop_photo);
+      drawRoundedRect(ctx, 84, 96, 152, 152, 34);
       ctx.fillStyle = '#FFFFFF';
       ctx.fill();
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 4;
       ctx.strokeStyle = '#E6DFD3';
       ctx.stroke();
 
-      // Thumbnail
-      const thumbImg = await loadImageSafe(item.photo);
-      drawRoundedRect(ctx, 114, cy + 30, 226, 206, 24);
-      ctx.fillStyle = '#EFE9DF';
-      ctx.fill();
-      if (thumbImg) {
+      if (logoImg) {
         ctx.save();
-        drawRoundedRect(ctx, 114, cy + 30, 226, 206, 24);
+        drawRoundedRect(ctx, 88, 100, 144, 144, 30);
         ctx.clip();
-        ctx.drawImage(thumbImg, 114, cy + 30, 226, 206);
+        ctx.drawImage(logoImg, 88, 100, 144, 144);
         ctx.restore();
+      } else {
+        ctx.fillStyle = '#ECFDF5';
+        drawRoundedRect(ctx, 88, 100, 144, 144, 30);
+        ctx.fill();
+        ctx.fillStyle = '#15803D';
+        ctx.font = '800 52px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        const initials = (config.shop_name || 'MS')
+          .split(/\s+/)
+          .map((w) => w[0] || '')
+          .join('')
+          .slice(0, 2)
+          .toUpperCase();
+        ctx.fillText(initials, 160, 190);
       }
 
-      // Item text
       ctx.textAlign = 'left';
       ctx.fillStyle = '#1F2937';
-      ctx.font = '800 38px "Plus Jakarta Sans", system-ui, sans-serif';
-      const itemLines = wrapTextLines(ctx, item.name, 560, 2);
-      let iy = cy + 92;
-      itemLines.forEach((line) => {
-        ctx.fillText(line, 376, iy);
-        iy += 46;
+      ctx.font = '800 56px "Plus Jakarta Sans", system-ui, sans-serif';
+      const nameLines = wrapTextLines(ctx, config.shop_name || 'MyShop', 720, 2);
+      let hy = 160;
+      nameLines.forEach((line) => {
+        ctx.fillText(line, 268, hy);
+        hy += 62;
+      });
+      if (config.town) {
+        ctx.fillStyle = '#15803D';
+        ctx.font = '700 32px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.fillText(config.town, 268, hy + 2);
+      }
+
+      // TOP OFFER card
+      drawRoundedRect(ctx, 84, 308, W - 168, 224, 36);
+      ctx.fillStyle = '#ECFDF5';
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#15803D';
+      ctx.stroke();
+
+      drawRoundedRect(ctx, 128, 342, 220, 48, 24);
+      ctx.fillStyle = '#15803D';
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '800 24px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('TOP OFFER', 238, 375);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#1F2937';
+      ctx.font = '800 40px "Plus Jakarta Sans", system-ui, sans-serif';
+      const offerLines = wrapTextLines(
+        ctx,
+        offerText.trim() || 'Fresh stock ready — message us today!',
+        W - 256,
+        2
+      );
+      let oy = 446;
+      offerLines.forEach((line) => {
+        ctx.fillText(line, 128, oy);
+        oy += 50;
       });
 
       ctx.fillStyle = '#57534E';
-      ctx.font = '600 28px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillText(item.size, 376, iy + 6);
+      ctx.font = '800 30px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillText('TOP 3 ITEMS TODAY', 84, 608);
 
+      let cy = 640;
+      for (let i = 0; i < displayTop3.length; i++) {
+        const item = displayTop3[i];
+        const cardH = 266;
+
+        drawRoundedRect(ctx, 84, cy, W - 168, cardH, 34);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#E6DFD3';
+        ctx.stroke();
+
+        const thumbImg = await loadImageSafe(item.photo);
+        drawRoundedRect(ctx, 114, cy + 30, 226, 206, 24);
+        ctx.fillStyle = '#ECFDF5';
+        ctx.fill();
+        if (thumbImg) {
+          ctx.save();
+          drawRoundedRect(ctx, 114, cy + 30, 226, 206, 24);
+          ctx.clip();
+          ctx.drawImage(thumbImg, 114, cy + 30, 226, 206);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = '#15803D';
+          ctx.font = '800 54px "Plus Jakarta Sans", system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText((item.name || 'P').slice(0, 2).toUpperCase(), 227, cy + 150);
+          ctx.textAlign = 'left';
+        }
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#1F2937';
+        ctx.font = '800 38px "Plus Jakarta Sans", system-ui, sans-serif';
+        const itemLines = wrapTextLines(ctx, item.name, 560, 2);
+        let iy = cy + 92;
+        itemLines.forEach((line) => {
+          ctx.fillText(line, 376, iy);
+          iy += 46;
+        });
+
+        ctx.fillStyle = '#57534E';
+        ctx.font = '600 28px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.fillText(item.size, 376, iy + 6);
+
+        ctx.fillStyle = '#15803D';
+        ctx.font = '800 46px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.fillText(formatINR(item.price), 376, cy + 216);
+
+        cy += cardH + 34;
+      }
+
+      const ctaY = 1580;
+      drawRoundedRect(ctx, 84, ctaY, W - 168, 128, 64);
       ctx.fillStyle = '#15803D';
-      ctx.font = '800 46px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillText(formatINR(item.price), 376, cy + 216);
+      ctx.fill();
 
-      cy += cardH + 34;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '800 42px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillText('Chat on WhatsApp to Order', W / 2, ctaY + 78);
+
+      ctx.fillStyle = '#57534E';
+      ctx.font = '700 30px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillText(config.footer_link || config.shop_name, W / 2, 1780);
+
+      if (!timedOut) {
+        setPreviewUrl(canvas.toDataURL('image/png'));
+      }
+    } catch {
+      if (!timedOut) {
+        setRenderError('Could not generate poster. Try again.');
+      }
+    } finally {
+      window.clearTimeout(timeoutId);
+      if (!timedOut) {
+        setRendering(false);
+      }
     }
+  }, [config.shop_name, config.shop_photo, config.town, config.footer_link, displayTop3, offerText]);
 
-    // Bottom CTA pill (Forest Green primary)
-    const ctaY = 1580;
-    drawRoundedRect(ctx, 84, ctaY, W - 168, 128, 64);
-    ctx.fillStyle = '#15803D';
-    ctx.fill();
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '800 42px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText('Chat on WhatsApp to Order', W / 2, ctaY + 78);
-
-    // Footer link (NO phone number ever shown on canvas)
-    ctx.fillStyle = '#57534E';
-    ctx.font = '700 30px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText(config.footer_link || config.shop_name, W / 2, 1780);
-
-    ctx.fillStyle = '#78716C';
-    ctx.font = '600 24px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText('Advance or COD · Details inside WhatsApp', W / 2, 1832);
-
-    setPreviewUrl(canvas.toDataURL('image/png'));
-    setRendering(false);
-  }, [config, displayTop3, offerText]);
-
+  // Render ONCE when inputs change — never loops
   useEffect(() => {
     void renderCanvas();
   }, [renderCanvas]);
 
   const handleDownload = () => {
     if (!previewUrl) return;
-    const slug = config.shop_name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const slug = (config.shop_name || 'myshop').toLowerCase().replace(/[^a-z0-9]+/g, '-');
     downloadDataUrl(previewUrl, `${slug}-status-9x16.png`);
+  };
+
+  const handleShareToStatus = async () => {
+    const link = shopSlug
+      ? `https://myshop.hornbillaistudio.in/shop/${shopSlug}`
+      : 'https://myshop.hornbillaistudio.in';
+    const caption = `🛍️ ${config.shop_name} - ${offerText.trim() || 'Fresh today!'} | Fresh today! Order here: ${link}${
+      config.whatsapp_number ? ` | Call: ${config.whatsapp_number}` : ''
+    }`;
+
+    // Copy caption
+    try {
+      await navigator.clipboard.writeText(caption);
+    } catch {
+      const el = document.createElement('textarea');
+      el.value = caption;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
+
+    // Download poster PNG automatically
+    if (previewUrl) {
+      handleDownload();
+    }
+
+    // Try native mobile share with image + caption if available
+    if (previewUrl && typeof navigator.share === 'function') {
+      try {
+        const res = await fetch(previewUrl);
+        const blob = await res.blob();
+        const file = new File([blob], 'status-poster.png', { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], text: caption });
+          setStatusToast('Shared! Paste caption in WhatsApp Status if needed.');
+          window.setTimeout(() => setStatusToast(''), 4000);
+          return;
+        }
+      } catch {
+        // User cancelled or file share unsupported — fall through to wa.me
+      }
+    }
+
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(caption)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
+    setStatusToast(
+      'Poster downloaded + caption copied. In WhatsApp, go to Status > Add > Select poster > Paste caption.'
+    );
+    window.setTimeout(() => setStatusToast(''), 6000);
   };
 
   return (
@@ -215,7 +302,7 @@ export function StatusCard({ config }: StatusCardProps) {
             WhatsApp Status Card (9:16)
           </h2>
           <p className="text-xs text-[#57534E]">
-            Top Offer + Top 3 items ready to post on WhatsApp Status. No phone number printed.
+            Top Offer + Top 3 items ready to post on WhatsApp Status.
           </p>
         </div>
         <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#EFE9DF] px-2.5 py-1 text-[11px] font-bold text-[#57534E]">
@@ -240,6 +327,15 @@ export function StatusCard({ config }: StatusCardProps) {
 
       <canvas ref={canvasRef} className="hidden" aria-hidden="true" />
 
+      {renderError && (
+        <p
+          role="alert"
+          className="mt-3 rounded-xl bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-bold text-[#991B1B] border border-[#FECACA]"
+        >
+          {renderError}
+        </p>
+      )}
+
       <div className="mt-4 flex justify-center rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3]">
         {previewUrl ? (
           <img
@@ -249,31 +345,48 @@ export function StatusCard({ config }: StatusCardProps) {
           />
         ) : (
           <div className="flex w-full max-w-[230px] aspect-[9/16] items-center justify-center rounded-2xl bg-[#EFE9DF] text-xs font-semibold text-[#57534E]">
-            Rendering preview...
+            {rendering ? 'Rendering preview...' : 'Tap Refresh to render'}
           </div>
         )}
       </div>
 
-      <div className="no-print mt-4 grid grid-cols-2 gap-2">
+      {statusToast && (
+        <p className="mt-3 rounded-xl bg-[#ECFDF5] px-3.5 py-2.5 text-xs font-bold text-[#15803D] border border-[#BBF7D0]">
+          {statusToast}
+        </p>
+      )}
+
+      <div className="no-print mt-4 space-y-2">
         <button
           type="button"
-          onClick={() => void renderCanvas()}
+          onClick={() => void handleShareToStatus()}
           disabled={rendering}
-          className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#EFE9DF] px-3 py-3 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
+          className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#166534] disabled:opacity-60"
         >
-          <RefreshCw className={`h-4 w-4 ${rendering ? 'animate-spin' : ''}`} />
-          <span>Refresh</span>
+          <span>📱 Share to WhatsApp Status</span>
         </button>
 
-        <button
-          type="button"
-          onClick={handleDownload}
-          disabled={!previewUrl}
-          className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#15803D] px-3 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#166534] disabled:opacity-50"
-        >
-          <Download className="h-4 w-4" />
-          <span>Download PNG</span>
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => void renderCanvas()}
+            disabled={rendering}
+            className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#EFE9DF] px-3 py-3 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9] disabled:opacity-60"
+          >
+            <RefreshCw className={`h-4 w-4 ${rendering ? 'animate-spin' : ''}`} />
+            <span>{rendering ? 'Loading...' : renderError ? 'Try again' : 'Refresh'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={!previewUrl || rendering}
+            className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#EFE9DF] px-3 py-3 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9] disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" />
+            <span>Download PNG</span>
+          </button>
+        </div>
       </div>
     </section>
   );

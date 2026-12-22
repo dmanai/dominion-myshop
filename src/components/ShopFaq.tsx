@@ -1,0 +1,178 @@
+import { useState } from 'react';
+import { ChevronDown, MapPin, Phone } from 'lucide-react';
+import { ShopConfig } from '../types';
+import { sanitizePhoneDigits } from '../utils/whatsapp';
+
+interface ShopFaqProps {
+  config: ShopConfig;
+  onTrackClick: () => void;
+}
+
+interface FaqItem {
+  id: string;
+  q: string;
+  content: React.ReactNode;
+}
+
+export function ShopFaq({ config, onTrackClick }: ShopFaqProps) {
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  const phoneDigits = sanitizePhoneDigits(config.whatsapp_number);
+  const displayPhone =
+    phoneDigits.length >= 10
+      ? `+${phoneDigits.startsWith('91') ? phoneDigits : `91${phoneDigits}`}`
+      : '';
+  const telHref = displayPhone ? `tel:${displayPhone}` : '';
+
+  const pickupAddr = config.pickup_address.trim();
+  const mapQuery =
+    config.map_lat !== null && config.map_lng !== null
+      ? `${config.map_lat},${config.map_lng}`
+      : config.map_address.trim() || pickupAddr || config.town.trim();
+  const mapHref = mapQuery
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`
+    : '';
+
+  const modeAnswer = (() => {
+    const canPickup = config.pickup_available;
+    const canDelivery = config.delivery_available;
+    const pickupPart = pickupAddr
+      ? `Pickup (Free, Collect from ${pickupAddr})`
+      : 'Pickup (Free)';
+    const deliveryPart =
+      config.delivery_fee > 0 ? `Delivery (₹${config.delivery_fee})` : 'Delivery (Free)';
+
+    if (canPickup && canDelivery) {
+      return `Both ${pickupPart} and ${deliveryPart} available.`;
+    }
+    if (canPickup) {
+      return `${pickupPart} only.`;
+    }
+    return `${deliveryPart} only.`;
+  })();
+
+  const items: FaqItem[] = [
+    {
+      id: 'order',
+      q: 'How do I order?',
+      content: (
+        <p>Tap Order on product, fill Name + Phone, and Send on WhatsApp.</p>
+      ),
+    },
+    {
+      id: 'pay',
+      q: 'How do I pay?',
+      content: (
+        <p>
+          Pay on Pickup / Delivery or as agreed with owner on WhatsApp.
+        </p>
+      ),
+    },
+    {
+      id: 'mode',
+      q: 'Delivery or Pickup?',
+      content: <p>{modeAnswer}</p>,
+    },
+    {
+      id: 'location',
+      q: 'Where is shop located?',
+      content: (
+        <div className="space-y-2">
+          {config.town && <p>{config.town}</p>}
+          {pickupAddr && <p>Pickup Address: {pickupAddr}</p>}
+          {mapHref && (
+            <a
+              href={mapHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#EFE9DF] px-3.5 text-xs font-bold text-[#1C1917] border border-[#DDD5C7]"
+            >
+              <MapPin className="h-4 w-4 text-[#15803D]" />
+              <span>Open Google Maps</span>
+            </a>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: 'track',
+      q: 'How do I track my order?',
+      content: (
+        <div className="space-y-2">
+          <p>Track with your phone number anytime on our Track page.</p>
+          <button
+            type="button"
+            onClick={onTrackClick}
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#EFE9DF] px-3.5 text-xs font-bold text-[#1C1917] border border-[#DDD5C7]"
+          >
+            Open /track
+          </button>
+        </div>
+      ),
+    },
+    {
+      id: 'call',
+      q: 'Can I call owner directly?',
+      content: telHref ? (
+        <a
+          href={telHref}
+          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3.5 text-xs font-bold text-white"
+        >
+          <Phone className="h-4 w-4" />
+          <span>📞 Call Owner: {displayPhone}</span>
+        </a>
+      ) : (
+        <p>Use the Chat on WhatsApp button to contact the owner.</p>
+      ),
+    },
+    {
+      id: 'confirm',
+      q: 'When will my order be confirmed?',
+      content: (
+        <p>Owner confirms on WhatsApp within a few minutes. You can also check the Track page.</p>
+      ),
+    },
+  ];
+
+  return (
+    <section
+      aria-labelledby="faq-heading"
+      className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-2.5"
+    >
+      <h2 id="faq-heading" className="text-base font-extrabold text-[#1F2937] px-0.5">
+        ❓ Frequently Asked Questions
+      </h2>
+
+      <div className="space-y-2">
+        {items.map((item) => {
+          const isOpen = openId === item.id;
+          return (
+            <div
+              key={item.id}
+              className="rounded-2xl bg-[#FAF7F2] border border-[#E6DFD3] overflow-hidden"
+            >
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() => setOpenId(isOpen ? null : item.id)}
+                className="flex w-full min-h-[48px] items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm font-bold text-[#1F2937]"
+              >
+                <span>{item.q}</span>
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 text-[#15803D] transition-transform ${
+                    isOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+              {isOpen && (
+                <div className="px-3.5 pb-3.5 text-xs leading-relaxed text-[#57534E]">
+                  {item.content}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

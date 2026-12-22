@@ -39,6 +39,30 @@ export function AdminOrdersTab({
   const [error, setError] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [replyWarningId, setReplyWarningId] = useState<string | null>(null);
+  const [metaToastId, setMetaToastId] = useState<string | null>(null);
+
+  const handleAskMetaAiOrder = async (order: DbOrderRecord) => {
+    const isPickup = /^pickup/i.test(order.buyer_address.trim());
+    const itemSummary = order.items
+      .map((i) => `${i.name} x${i.qty}`)
+      .join(', ');
+    const prompt = `Order ${order.order_code}, ${itemSummary} ₹${order.total}, ${
+      isPickup ? 'Pickup' : 'Delivery'
+    }, Customer ${order.buyer_name} ${order.buyer_phone}. What should I reply to customer? Draft in Nagamese + English.`;
+    try {
+      await navigator.clipboard.writeText(prompt);
+    } catch {
+      const el = document.createElement('textarea');
+      el.value = prompt;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
+    window.open('https://www.meta.ai/', '_blank', 'noopener,noreferrer');
+    setMetaToastId(order.id);
+    window.setTimeout(() => setMetaToastId(null), 4000);
+  };
 
   const loadOrders = useCallback(async () => {
     if (!shopId) return;
@@ -255,6 +279,19 @@ export function AdminOrdersTab({
                 {replyWarningId === order.id && (
                   <p role="alert" className="text-xs font-bold text-[#991B1B]">
                     No customer phone
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => void handleAskMetaAiOrder(order)}
+                  className="inline-flex w-full min-h-[44px] items-center justify-center rounded-xl bg-white px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7]"
+                >
+                  ✨ Ask Meta AI
+                </button>
+                {metaToastId === order.id && (
+                  <p className="rounded-xl bg-[#ECFDF5] px-3 py-1.5 text-xs font-bold text-[#15803D] border border-[#BBF7D0]">
+                    Copied for Meta AI - Paste in Meta AI chat.
                   </p>
                 )}
               </div>

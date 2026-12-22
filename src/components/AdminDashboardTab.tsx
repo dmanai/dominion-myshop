@@ -7,6 +7,7 @@ import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
 interface AdminDashboardTabProps {
   shopId: string | null;
   shopName: string;
+  shopLocation?: string;
 }
 
 type Period = 'today' | 'week' | 'month' | 'year';
@@ -47,11 +48,16 @@ function isInPeriod(dateStr: string, period: Period, now: Date): boolean {
   return d.getFullYear() === now.getFullYear();
 }
 
-export function AdminDashboardTab({ shopId, shopName }: AdminDashboardTabProps) {
+export function AdminDashboardTab({
+  shopId,
+  shopName,
+  shopLocation = '',
+}: AdminDashboardTabProps) {
   const [period, setPeriod] = useState<Period>('month');
   const [orders, setOrders] = useState<DbOrderRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [metaToast, setMetaToast] = useState('');
 
   const loadOrders = useCallback(async () => {
     if (!shopId) return;
@@ -218,6 +224,31 @@ export function AdminDashboardTab({ shopId, shopName }: AdminDashboardTabProps) 
     { id: 'year', label: 'This Year' },
   ];
 
+  const handleAskMetaAi = async () => {
+    const todayOrdersList = orders.filter((o) => isInPeriod(o.created_at, 'today', now));
+    const todaySales = todayOrdersList
+      .filter((o) => o.status !== 'Cancelled')
+      .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    const todayPending = todayOrdersList.filter(
+      (o) => o.status === 'Pending' || o.status === 'Pending-Callback'
+    ).length;
+
+    const prompt = `I run ${shopName} in ${shopLocation || 'Nagaland'}. Today sales ₹${todaySales}, Orders ${todayOrdersList.length}, Pending ${todayPending}. Give me 3 tips to increase sales today in simple English.`;
+    try {
+      await navigator.clipboard.writeText(prompt);
+    } catch {
+      const el = document.createElement('textarea');
+      el.value = prompt;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
+    window.open('https://www.meta.ai/', '_blank', 'noopener,noreferrer');
+    setMetaToast('Copied for Meta AI - Paste in Meta AI chat.');
+    window.setTimeout(() => setMetaToast(''), 4000);
+  };
+
   return (
     <div className="space-y-4">
       <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-3">
@@ -236,6 +267,19 @@ export function AdminDashboardTab({ shopId, shopName }: AdminDashboardTabProps) 
             <span>Refresh</span>
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={() => void handleAskMetaAi()}
+          className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#EFE9DF] px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
+        >
+          <span>✨ Ask Meta AI</span>
+        </button>
+        {metaToast && (
+          <p className="rounded-xl bg-[#ECFDF5] px-3 py-2 text-xs font-bold text-[#15803D] border border-[#BBF7D0]">
+            {metaToast}
+          </p>
+        )}
 
         {/* Period Tabs */}
         <div className="grid grid-cols-4 gap-1.5 rounded-2xl bg-[#EFE9DF] p-1 border border-[#E6DFD3]">

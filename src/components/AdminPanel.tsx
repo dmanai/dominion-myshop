@@ -505,6 +505,7 @@ export function AdminPanel({
         <AdminDashboardTab
           shopId={shopId}
           shopName={draft.shop_name || config.shop_name}
+          shopLocation={draft.town || config.town}
         />
       )}
 
@@ -1129,7 +1130,7 @@ export function AdminPanel({
         />
       )}
 
-      {adminTab === 'status' && <StatusCard config={config} />}
+      {adminTab === 'status' && <StatusCard config={config} shopSlug={shopSlug || ''} />}
 
       {adminTab === 'tracker' && (
         <div className="space-y-4">

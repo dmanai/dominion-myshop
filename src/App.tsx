@@ -17,6 +17,7 @@ import { getShopBySlug, saveShopToSupabase } from './lib/shopService';
 import { buildWhatsAppUrl } from './utils/whatsapp';
 import { SiteFooter } from './components/SiteFooter';
 import { BrandBar } from './components/BrandBar';
+import { ShopFaq } from './components/ShopFaq';
 
 const TRACKER_STORAGE_KEY = 'wa_first_nagaland_tracker_v1';
 
@@ -403,6 +404,8 @@ export function App() {
 
             <InstallAppButton />
           </div>
+
+          <ShopFaq config={config} onTrackClick={() => navigateTo('/track')} />
 
           <SiteFooter
             onJoinClick={() => navigateTo('/join')}
