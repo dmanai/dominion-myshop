@@ -28,7 +28,6 @@ import {
   ShopItem,
   TrackerEntry,
 } from '../types';
-import { DEMO_ART } from '../utils/placeholderArt';
 import { buildWhatsAppUrl, sanitizePhoneDigits } from '../utils/whatsapp';
 import { OrderSlip } from './OrderSlip';
 import { StatusCard } from './StatusCard';
@@ -52,17 +51,6 @@ interface AdminPanelProps {
 }
 
 type AdminTab = 'manage' | 'slip' | 'status' | 'tracker';
-
-const DEMO_PHOTO_OPTIONS = [
-  { label: 'Chilli Pickle', value: DEMO_ART.chilliPickle },
-  { label: 'Forest Honey', value: DEMO_ART.nagaHoney },
-  { label: 'Bamboo Shoot', value: DEMO_ART.bambooShoot },
-  { label: 'Axone', value: DEMO_ART.axone },
-  { label: 'Black Rice', value: DEMO_ART.blackRice },
-  { label: 'Ginger Candy', value: DEMO_ART.gingerCandy },
-  { label: 'Cardamom', value: DEMO_ART.cardamom },
-  { label: 'Sesame Mix', value: DEMO_ART.sesameChutney },
-];
 
 export function AdminPanel({
   config,
@@ -138,13 +126,12 @@ export function AdminPanel({
   const addProduct = () => {
     if (usedCount >= productLimit) return;
     const nextIdx = draft.items.length + 1;
-    const samplePhoto = DEMO_PHOTO_OPTIONS[draft.items.length % DEMO_PHOTO_OPTIONS.length].value;
     const newItem: ShopItem = {
       id: `item-${Date.now()}-${nextIdx}`,
       name: `New Product ${nextIdx}`,
       size: '250g pack',
       price: 200,
-      photo: samplePhoto,
+      photo: '',
       in_stock: true,
     };
     setDraft((prev) => ({ ...prev, items: [...prev.items, newItem] }));
@@ -583,32 +570,10 @@ export function AdminPanel({
                       type="text"
                       value={item.photo}
                       onChange={(e) => updateProduct(idx, { photo: e.target.value })}
-                      placeholder="https://... or preset below"
+                      placeholder="https://..."
                       className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base text-[#1F2937]"
                     />
                   </div>
-
-                  <select
-                    value={
-                      DEMO_PHOTO_OPTIONS.some((opt) => opt.value === item.photo)
-                        ? item.photo
-                        : '__custom__'
-                    }
-                    onChange={(e) => {
-                      if (e.target.value !== '__custom__') {
-                        updateProduct(idx, { photo: e.target.value });
-                      }
-                    }}
-                    aria-label={`Choose demo image for ${item.name}`}
-                    className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base text-[#1F2937]"
-                  >
-                    {DEMO_PHOTO_OPTIONS.map((opt) => (
-                      <option key={opt.label} value={opt.value}>
-                        Preset: {opt.label}
-                      </option>
-                    ))}
-                    <option value="__custom__">Custom Image URL</option>
-                  </select>
                 </div>
               ))}
             </div>
