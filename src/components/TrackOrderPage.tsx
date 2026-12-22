@@ -3,7 +3,7 @@ import { PackageSearch, Search } from 'lucide-react';
 import { getOrdersByBuyerPhone } from '../lib/shopService';
 import { BuyerOrderStatus, DbOrderRecord } from '../types';
 import { formatINR } from '../utils/whatsapp';
-import { FOOTER_COPYRIGHT } from '../utils/shopUrl';
+import { SiteFooter } from './SiteFooter';
 
 interface TrackOrderPageProps {
   onNavigate: (path: string) => void;
@@ -170,9 +170,7 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
         Back to Shop
       </button>
 
-      <footer className="pt-2 text-center text-[11px] font-medium text-[#78716C]">
-        {FOOTER_COPYRIGHT}
-      </footer>
+      <SiteFooter onJoinClick={() => onNavigate('/join')} />
     </main>
   );
 }

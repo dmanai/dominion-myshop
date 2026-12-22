@@ -15,7 +15,7 @@ import { TrackOrderPage } from './components/TrackOrderPage';
 import { InstallAppButton } from './components/InstallAppButton';
 import { getShopBySlug, saveShopToSupabase } from './lib/shopService';
 import { buildWhatsAppUrl } from './utils/whatsapp';
-import { FOOTER_COPYRIGHT } from './utils/shopUrl';
+import { SiteFooter } from './components/SiteFooter';
 
 const TRACKER_STORAGE_KEY = 'wa_first_nagaland_tracker_v1';
 
@@ -260,9 +260,7 @@ export function App() {
             </div>
           </section>
 
-          <footer className="text-center text-[11px] font-medium text-[#78716C]">
-            {FOOTER_COPYRIGHT}
-          </footer>
+          <SiteFooter onJoinClick={() => navigateTo('/join')} />
         </main>
       </div>
     );
@@ -322,17 +320,7 @@ export function App() {
           <p className="text-sm text-[#57534E]">
             No matching shop exists in Supabase table <span className="font-semibold">shops</span>.
           </p>
-          <button
-            type="button"
-            onClick={() => navigateTo('/join')}
-            className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white"
-          >
-            <Store className="h-5 w-5" />
-            <span>Create Your Own Free Shop</span>
-          </button>
-          <footer className="pt-2 text-[11px] font-medium text-[#78716C]">
-            {FOOTER_COPYRIGHT}
-          </footer>
+          <SiteFooter onJoinClick={() => navigateTo('/join')} />
         </div>
       </div>
     );
@@ -384,7 +372,7 @@ export function App() {
             onTrackClick={() => navigateTo('/track')}
           />
 
-          <footer className="rounded-3xl bg-[#EFE9DF] p-4 text-center border border-[#E6DFD3] space-y-2.5">
+          <div className="rounded-3xl bg-[#EFE9DF] p-4 text-center border border-[#E6DFD3] space-y-2.5">
             <p className="text-sm font-bold text-[#1F2937]">
               Ready to order or have a question?
             </p>
@@ -398,44 +386,23 @@ export function App() {
               <span>Chat on WhatsApp</span>
             </a>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => navigateTo('/track')}
-                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-white px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#FAF7F2]"
-              >
-                <PackageSearch className="h-4 w-4 text-[#15803D]" />
-                <span>Track Your Order</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateTo('/join')}
-                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-sm font-bold text-white transition hover:bg-[#166534]"
-              >
-                <Store className="h-4 w-4 shrink-0" />
-                <span>Create Your Own Free Shop</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => navigateTo('/track')}
+              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-white px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#FAF7F2]"
+            >
+              <PackageSearch className="h-4 w-4 text-[#15803D]" />
+              <span>Track Your Order</span>
+            </button>
 
             <InstallAppButton />
+          </div>
 
-            <div className="flex items-center justify-between gap-2 pt-0.5">
-              <p className="text-[11px] font-medium text-[#57534E] text-left">
-                {FOOTER_COPYRIGHT}
-              </p>
-              <a
-                href={adminPath}
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigateTo(adminPath);
-                }}
-                className="no-print inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg px-3 text-xs font-medium text-[#78716C] hover:text-[#1F2937] transition"
-              >
-                Admin
-              </a>
-            </div>
-          </footer>
+          <SiteFooter
+            onJoinClick={() => navigateTo('/join')}
+            adminHref={adminPath}
+            onAdminClick={() => navigateTo(adminPath)}
+          />
         </main>
       </div>
     </div>

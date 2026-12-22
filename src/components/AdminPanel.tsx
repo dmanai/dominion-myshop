@@ -37,8 +37,8 @@ import {
   processImageUpload,
 } from '../utils/imageRule';
 import { buildWhatsAppUrl, sanitizePhoneDigits } from '../utils/whatsapp';
-import { FOOTER_COPYRIGHT } from '../utils/shopUrl';
 import { UNIT_OPTIONS, formatUnitValue, parseUnitValue } from '../utils/unitParser';
+import { SiteFooter } from './SiteFooter';
 import { OrderSlip } from './OrderSlip';
 import { StatusCard } from './StatusCard';
 import { Tracker } from './Tracker';
@@ -1095,9 +1095,7 @@ export function AdminPanel({
         </div>
       )}
 
-      <footer className="pt-2 text-center text-[11px] font-medium text-[#78716C]">
-        {FOOTER_COPYRIGHT}
-      </footer>
+      <SiteFooter />
     </main>
   );
 }
