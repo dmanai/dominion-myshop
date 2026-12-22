@@ -737,7 +737,7 @@ export function AdminPanel({
               {savedNotice ? (
                 <>
                   <Check className="h-5 w-5" />
-                  <span>{dataSource === 'supabase' ? 'Saved to Supabase!' : 'Saved to localStorage!'}</span>
+                  <span>Saved</span>
                 </>
               ) : (
                 <>

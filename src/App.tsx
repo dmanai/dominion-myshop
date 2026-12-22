@@ -173,7 +173,18 @@ export function App() {
     }
     const { error } = await saveShopToSupabase(shopId, next);
     if (error) return error;
-    setConfig(next);
+
+    // Re-fetch shop from Supabase to confirm no error and sync fresh DB state
+    const refreshed = await getShopBySlug(route.slug);
+    if (refreshed.status === 'error') {
+      return refreshed.message;
+    }
+    if (refreshed.status === 'ok') {
+      setConfig(refreshed.data.config);
+      setPasswordHash(refreshed.data.passwordHash);
+    } else {
+      setConfig(next);
+    }
     return null;
   };
 

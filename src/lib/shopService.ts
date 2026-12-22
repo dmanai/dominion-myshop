@@ -108,14 +108,15 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
       : [];
 
     const config: ShopConfig = {
-      shop_name: asString(shopRow.shop_name) || asString(shopRow.name) || cleanSlug,
-      town: asString(shopRow.town) || 'Nagaland',
-      whatsapp_number: asString(shopRow.whatsapp_number) || asString(shopRow.whatsapp),
-      shop_photo: asString(shopRow.shop_photo) || asString(shopRow.logo_url),
+      shop_name: asString(shopRow.name) || asString(shopRow.shop_name) || cleanSlug,
+      town: asString(shopRow.location) || asString(shopRow.town),
+      whatsapp_number: asString(shopRow.whatsapp) || asString(shopRow.whatsapp_number),
+      // Strictly read shop_photo ONLY — never fall back to slug or shop URL
+      shop_photo: asString(shopRow.shop_photo),
       delivery_note: asString(shopRow.delivery_note),
       payment_note: asString(shopRow.payment_note),
       footer_link: asString(shopRow.footer_link) || `${cleanSlug}.shop`,
-      top_offer: asString(shopRow.top_offer) || asString(shopRow.status_text),
+      top_offer: asString(shopRow.status_text) || asString(shopRow.top_offer),
       upi_id: asString(shopRow.upi_id),
       slip_text:
         asString(shopRow.slip_text) ||
@@ -170,9 +171,16 @@ export async function verifyShopPassword(
   return input === trimmed;
 }
 
+function toNullable(val: string | undefined | null): string | null {
+  if (typeof val !== 'string') return null;
+  const trimmed = val.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 /**
  * Persists shop metadata and products back to Supabase (called from /shop/:slug/admin Save Changes).
- * Plan and product_limit are NOT overwritten from the client.
+ * Sends ONLY allowed columns in `shops`: name, whatsapp, shop_photo, delivery_note, status_text, location, upi_id.
+ * Empty values are sent as null (never undefined). Never overwrites plan/product_limit.
  */
 export async function saveShopToSupabase(
   shopId: string,
@@ -184,21 +192,41 @@ export async function saveShopToSupabase(
     return { error: message };
   }
 
-  const { error: shopError } = await supabase
-    .from('shops')
-    .update({
-      shop_name: config.shop_name,
-      town: config.town,
-      whatsapp_number: config.whatsapp_number,
-      shop_photo: config.shop_photo,
-      delivery_note: config.delivery_note,
-      payment_note: config.payment_note,
-      footer_link: config.footer_link,
-      top_offer: config.top_offer,
-      upi_id: config.upi_id,
-      slip_text: config.slip_text,
-    })
-    .eq('id', shopId);
+  const payload: Record<string, string | null> = {
+    name: toNullable(config.shop_name),
+    whatsapp: toNullable(config.whatsapp_number),
+    shop_photo: toNullable(config.shop_photo),
+    delivery_note: toNullable(config.delivery_note),
+    status_text: toNullable(config.top_offer),
+    location: toNullable(config.town),
+    upi_id: toNullable(config.upi_id),
+  };
+
+  // Update shops row; if an optional column is missing in schema cache, strip it and retry
+  let remaining = { ...payload };
+  let shopError: { message: string } | null = null;
+
+  for (let attempt = 0; attempt < Object.keys(payload).length; attempt++) {
+    const { error } = await supabase.from('shops').update(remaining).eq('id', shopId);
+    if (!error) {
+      shopError = null;
+      break;
+    }
+    const missingMatch = error.message.match(/Could not find the '([^']+)' column/i);
+    if (missingMatch && missingMatch[1] in remaining) {
+      console.warn(`[Supabase] Column '${missingMatch[1]}' missing in shops table, omitting.`);
+      const nextRemaining = { ...remaining };
+      delete nextRemaining[missingMatch[1]];
+      remaining = nextRemaining;
+      if (Object.keys(remaining).length === 0) {
+        shopError = null;
+        break;
+      }
+      continue;
+    }
+    shopError = error;
+    break;
+  }
 
   if (shopError) {
     console.error('[Supabase] Error updating shop:', shopError);
@@ -221,7 +249,7 @@ export async function saveShopToSupabase(
       name: item.name,
       size: item.size,
       price: item.price,
-      photo: item.photo,
+      photo: toNullable(item.photo),
       in_stock: item.in_stock,
       sort_order: index,
     }));
