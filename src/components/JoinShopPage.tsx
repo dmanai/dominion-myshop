@@ -9,6 +9,7 @@ import {
   Store,
 } from 'lucide-react';
 import { checkSlugAvailable, createShopInSupabase } from '../lib/shopService';
+import { FOOTER_COPYRIGHT } from '../utils/shopUrl';
 
 interface JoinShopPageProps {
   onNavigate: (path: string) => void;
@@ -347,6 +348,9 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
           Back to Home
         </button>
       </section>
+      <footer className="mt-4 text-center text-[11px] font-medium text-[#78716C]">
+        {FOOTER_COPYRIGHT}
+      </footer>
     </main>
   );
 }

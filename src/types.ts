@@ -33,6 +33,10 @@ export interface ShopConfig {
   delivery_time: string;
   pickup_available: boolean;
   delivery_available: boolean;
+  map_lat: number | null;
+  map_lng: number | null;
+  map_address: string;
+  custom_subdomain: string;
   plan: PlanTier;
   product_limit: number;
   items: ShopItem[];

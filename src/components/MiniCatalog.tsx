@@ -422,7 +422,7 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
                     className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#EFE9DF] px-3 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9] disabled:opacity-60"
                   >
                     <MapPin className="h-4 w-4 text-[#15803D]" />
-                    <span>{locating ? 'Getting Location...' : 'Share My Location'}</span>
+                    <span>{locating ? 'Getting Location...' : 'Share Live Location'}</span>
                   </button>
 
                   {locationError && (

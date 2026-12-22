@@ -15,22 +15,22 @@ import { TrackOrderPage } from './components/TrackOrderPage';
 import { InstallAppButton } from './components/InstallAppButton';
 import { getShopBySlug, saveShopToSupabase } from './lib/shopService';
 import { buildWhatsAppUrl } from './utils/whatsapp';
+import { FOOTER_COPYRIGHT } from './utils/shopUrl';
 
 const TRACKER_STORAGE_KEY = 'wa_first_nagaland_tracker_v1';
-const DEFAULT_SHOP_SLUG = 'first-pick';
 
 interface ParsedRoute {
-  mode: 'shop' | 'admin' | 'join' | 'track';
+  mode: 'home' | 'shop' | 'admin' | 'join' | 'track';
   slug: string;
 }
 
 function parseRoute(pathname: string): ParsedRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
   if (clean === '/join') {
-    return { mode: 'join', slug: DEFAULT_SHOP_SLUG };
+    return { mode: 'join', slug: '' };
   }
   if (clean === '/track') {
-    return { mode: 'track', slug: DEFAULT_SHOP_SLUG };
+    return { mode: 'track', slug: '' };
   }
   const shopAdminMatch = clean.match(/^\/shop\/([^/]+)\/admin$/i);
   if (shopAdminMatch) {
@@ -40,10 +40,7 @@ function parseRoute(pathname: string): ParsedRoute {
   if (shopMatch) {
     return { mode: 'shop', slug: decodeURIComponent(shopMatch[1]).toLowerCase() };
   }
-  if (clean === '/admin') {
-    return { mode: 'admin', slug: DEFAULT_SHOP_SLUG };
-  }
-  return { mode: 'shop', slug: DEFAULT_SHOP_SLUG };
+  return { mode: 'home', slug: '' };
 }
 
 function loadStoredTracker(): TrackerEntry[] {
@@ -70,7 +67,7 @@ export function App() {
   const [config, setConfig] = useState<ShopConfig>(CONFIG);
   const [shopId, setShopId] = useState<string | null>(null);
   const [passwordHash, setPasswordHash] = useState<string | null>(null);
-  const [loadingShop, setLoadingShop] = useState<boolean>(true);
+  const [loadingShop, setLoadingShop] = useState<boolean>(false);
   const [notFoundSlug, setNotFoundSlug] = useState<string | null>(null);
   const [supabaseError, setSupabaseError] = useState<string | null>(null);
 
@@ -89,9 +86,9 @@ export function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Load shop + products STRICTLY from Supabase when on shop or admin routes
+  // Load shop + products STRICTLY from Supabase on /shop/:slug and /shop/:slug/admin
   useEffect(() => {
-    if (route.mode === 'join' || route.mode === 'track') {
+    if (route.mode !== 'shop' && route.mode !== 'admin') {
       setLoadingShop(false);
       setNotFoundSlug(null);
       setSupabaseError(null);
@@ -142,13 +139,15 @@ export function App() {
       document.title = 'Create Your Shop in 1 Minute — Dominion';
     } else if (route.mode === 'track') {
       document.title = 'Track Your Order — Dominion';
+    } else if (route.mode === 'home') {
+      document.title = 'Dominion WhatsApp Shop';
     } else if (config.shop_name) {
       document.title =
         route.mode === 'admin'
           ? `Admin — ${config.shop_name}`
-          : `${config.shop_name} — ${config.town}`;
+          : `${config.shop_name}${config.town ? ` — ${config.town}` : ''}`;
     } else {
-      document.title = 'Dominion WhatsApp First';
+      document.title = 'Dominion WhatsApp Shop';
     }
   }, [config.shop_name, config.town, route.mode]);
 
@@ -168,14 +167,16 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSaveConfig = async (next: ShopConfig): Promise<string | null> => {
+  const handleSaveConfig = async (
+    next: ShopConfig,
+    newPassword?: string
+  ): Promise<string | null> => {
     if (!shopId) {
       return 'Shop is not loaded from Supabase.';
     }
-    const { error } = await saveShopToSupabase(shopId, next);
+    const { error } = await saveShopToSupabase(shopId, next, newPassword);
     if (error) return error;
 
-    // Re-fetch shop from Supabase to confirm no error and sync fresh DB state
     const refreshed = await getShopBySlug(route.slug);
     if (refreshed.status === 'error') {
       return refreshed.message;
@@ -217,6 +218,55 @@ export function App() {
   const handleDeleteTrackerEntry = (id: string) => {
     setTrackerEntries((prev) => prev.filter((entry) => entry.id !== id));
   };
+
+  if (route.mode === 'home') {
+    return (
+      <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] flex flex-col justify-center px-4 py-10 overflow-x-hidden">
+        <main className="mx-auto w-full max-w-[440px] space-y-4">
+          <section className="rounded-3xl bg-white p-6 shadow-sm border border-[#E6DFD3] text-center space-y-4">
+            <div className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#15803D] border border-[#BBF7D0]">
+              <Store className="h-8 w-8" />
+            </div>
+
+            <div>
+              <h1 className="text-2xl font-extrabold text-[#1F2937]">
+                Dominion WhatsApp Shop
+              </h1>
+              <p className="mt-1.5 text-sm text-[#57534E]">
+                Simple WhatsApp-first mini shops for small businesses. No cart, no app download, instant orders.
+              </p>
+            </div>
+
+            <div className="space-y-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => navigateTo('/join')}
+                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
+              >
+                <Store className="h-5 w-5" />
+                <span>Create Your Own Shop</span>
+              </button>
+
+              <InstallAppButton />
+
+              <button
+                type="button"
+                onClick={() => navigateTo('/track')}
+                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-white px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#FAF7F2]"
+              >
+                <PackageSearch className="h-4 w-4 text-[#15803D]" />
+                <span>Track Your Order</span>
+              </button>
+            </div>
+          </section>
+
+          <footer className="text-center text-[11px] font-medium text-[#78716C]">
+            {FOOTER_COPYRIGHT}
+          </footer>
+        </main>
+      </div>
+    );
+  }
 
   if (route.mode === 'join') {
     return (
@@ -280,12 +330,15 @@ export function App() {
             <Store className="h-5 w-5" />
             <span>Create Your Own Free Shop</span>
           </button>
+          <footer className="pt-2 text-[11px] font-medium text-[#78716C]">
+            {FOOTER_COPYRIGHT}
+          </footer>
         </div>
       </div>
     );
   }
 
-  // Hidden /shop/:slug/admin route — login gate + Shop Editor + Orders + Slip + Status + Tracker
+  // Hidden /shop/:slug/admin route
   if (route.mode === 'admin') {
     return (
       <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] pb-10 overflow-x-hidden">
@@ -314,7 +367,7 @@ export function App() {
     `Hello ${config.shop_name}! I would like to place an order.`
   );
 
-  // Customer storefront at / or /shop/:slug — ONLY Shop from Supabase
+  // Customer storefront at /shop/:slug — ONLY Shop from Supabase
   return (
     <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] pb-10 overflow-x-hidden">
       <div className="mx-auto w-full max-w-[440px] md:max-w-[920px] lg:max-w-[1040px] px-3.5 pt-3.5 space-y-4">
@@ -331,7 +384,6 @@ export function App() {
             onTrackClick={() => navigateTo('/track')}
           />
 
-          {/* Lightweight buyer CTA + Track Order + Create Free Shop footer */}
           <footer className="rounded-3xl bg-[#EFE9DF] p-4 text-center border border-[#E6DFD3] space-y-2.5">
             <p className="text-sm font-bold text-[#1F2937]">
               Ready to order or have a question?
@@ -369,8 +421,8 @@ export function App() {
             <InstallAppButton />
 
             <div className="flex items-center justify-between gap-2 pt-0.5">
-              <p className="text-xs font-medium text-[#57534E]">
-                {config.footer_link} · {config.town}
+              <p className="text-[11px] font-medium text-[#57534E] text-left">
+                {FOOTER_COPYRIGHT}
               </p>
               <a
                 href={adminPath}
@@ -378,7 +430,7 @@ export function App() {
                   e.preventDefault();
                   navigateTo(adminPath);
                 }}
-                className="no-print inline-flex min-h-[44px] items-center justify-center rounded-lg px-3 text-xs font-medium text-[#78716C] hover:text-[#1F2937] transition"
+                className="no-print inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg px-3 text-xs font-medium text-[#78716C] hover:text-[#1F2937] transition"
               >
                 Admin
               </a>

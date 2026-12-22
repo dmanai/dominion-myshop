@@ -1,11 +1,8 @@
 import { useState } from 'react';
 import { Check, Copy, Share2 } from 'lucide-react';
+import { buildDynamicShopUrl } from '../utils/shopUrl';
 
-export const PUBLIC_APP_ORIGIN = 'https://dominionwafirst.vercel.app';
-
-export function buildPublicShopUrl(shopSlug: string): string {
-  return `${PUBLIC_APP_ORIGIN}/shop/${shopSlug}`;
-}
+export { buildDynamicShopUrl as buildPublicShopUrl };
 
 interface ShareShopButtonsProps {
   shopName: string;
@@ -19,7 +16,7 @@ export function ShareShopButtons({
   showLinkText = false,
 }: ShareShopButtonsProps) {
   const [copied, setCopied] = useState(false);
-  const shopUrl = buildPublicShopUrl(shopSlug);
+  const shopUrl = buildDynamicShopUrl(shopSlug);
   const shareText = `Check my shop ${shopName} ${shopUrl}`;
   const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
 

@@ -9,6 +9,7 @@ import {
   FileImage,
   Lock,
   LogOut,
+  MapPin,
   MessageCircle,
   Plus,
   RotateCcw,
@@ -36,6 +37,7 @@ import {
   processImageUpload,
 } from '../utils/imageRule';
 import { buildWhatsAppUrl, sanitizePhoneDigits } from '../utils/whatsapp';
+import { FOOTER_COPYRIGHT } from '../utils/shopUrl';
 import { UNIT_OPTIONS, formatUnitValue, parseUnitValue } from '../utils/unitParser';
 import { OrderSlip } from './OrderSlip';
 import { StatusCard } from './StatusCard';
@@ -58,7 +60,7 @@ interface AdminPanelProps {
   onAddTrackerEntry: (entry: Omit<TrackerEntry, 'id' | 'updated_at'>) => void;
   onUpdateTrackerStatus: (id: string, status: OrderStatus) => void;
   onDeleteTrackerEntry: (id: string) => void;
-  onSave: (next: ShopConfig) => Promise<string | null> | void;
+  onSave: (next: ShopConfig, newPassword?: string) => Promise<string | null> | void;
   onReset: () => void;
   onGoToStorefront: () => void;
 }
@@ -84,12 +86,18 @@ export function AdminPanel({
   // Auth is kept strictly in memory so localStorage/sessionStorage/URL edits cannot bypass login
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [passwordInput, setPasswordInput] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [authError, setAuthError] = useState('');
   const [checkingAuth, setCheckingAuth] = useState(false);
   const [adminTab, setAdminTab] = useState<AdminTab>('manage');
 
   const [draft, setDraft] = useState<ShopConfig>(config);
   const [showNumber, setShowNumber] = useState(false);
+  const [showShopPassword, setShowShopPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [passwordEditing, setPasswordEditing] = useState(false);
+  const [ownerLocating, setOwnerLocating] = useState(false);
+  const [ownerLocMsg, setOwnerLocMsg] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [logoError, setLogoError] = useState('');
@@ -202,6 +210,34 @@ export function AdminPanel({
     updateProduct(index, { photo: result.dataUrl });
   };
 
+  const handleUseCurrentLocation = () => {
+    setOwnerLocMsg('');
+    if (!('geolocation' in navigator)) {
+      setOwnerLocMsg('Location not supported on this device.');
+      return;
+    }
+    setOwnerLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        setDraft((prev) => ({
+          ...prev,
+          map_lat: lat,
+          map_lng: lng,
+          map_address: prev.map_address || `${lat}, ${lng}`,
+        }));
+        setOwnerLocating(false);
+        setOwnerLocMsg(`Location captured (${lat}, ${lng}) — tap Save Changes.`);
+      },
+      () => {
+        setOwnerLocating(false);
+        setOwnerLocMsg('Could not get current location. Allow permission or type Map Address.');
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
   const handleSave = async () => {
     const cleaned = buildSanitizedConfig();
     setDraft(cleaned);
@@ -229,11 +265,13 @@ export function AdminPanel({
       }
     }
 
-    const result = await onSave(cleaned);
+    const result = await onSave(cleaned, passwordEditing && newPassword.trim() ? newPassword.trim() : undefined);
     if (typeof result === 'string' && result) {
       setSaveError(result);
       return;
     }
+    setPasswordEditing(false);
+    setNewPassword('');
     setSavedNotice(true);
     window.setTimeout(() => setSavedNotice(false), 2200);
   };
@@ -301,18 +339,28 @@ export function AdminPanel({
               >
                 Password
               </label>
-              <input
-                id="admin-password"
-                type="password"
-                autoComplete="current-password"
-                value={passwordInput}
-                onChange={(e) => {
-                  setPasswordInput(e.target.value);
-                  if (authError) setAuthError('');
-                }}
-                placeholder="Enter admin password"
-                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#15803D]/20"
-              />
+              <div className="flex gap-2">
+                <input
+                  id="admin-password"
+                  type={showLoginPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={passwordInput}
+                  onChange={(e) => {
+                    setPasswordInput(e.target.value);
+                    if (authError) setAuthError('');
+                  }}
+                  placeholder="Enter admin password"
+                  className="min-w-0 flex-1 min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#15803D]/20"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowLoginPassword((s) => !s)}
+                  aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
+                  className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-xl bg-[#EFE9DF] text-[#1C1917] border border-[#DDD5C7]"
+                >
+                  {showLoginPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                </button>
+              </div>
             </div>
 
             {authError && (
@@ -577,9 +625,77 @@ export function AdminPanel({
                 type="text"
                 value={draft.town}
                 onChange={(e) => updateField('town', e.target.value)}
-                placeholder="e.g. Saiha, Mizoram or Kohima, Nagaland"
+                placeholder="e.g. Chumoukedima Town"
                 className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
               />
+            </div>
+
+            <div className="rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-bold text-[#1F2937]">Owner Map Pin</span>
+                {draft.map_lat !== null && draft.map_lng !== null && (
+                  <span className="text-[11px] font-bold text-[#15803D]">
+                    {draft.map_lat.toFixed(4)}, {draft.map_lng.toFixed(4)}
+                  </span>
+                )}
+              </div>
+
+              <input
+                type="text"
+                value={draft.map_address}
+                onChange={(e) => updateField('map_address', e.target.value)}
+                placeholder="Map address (e.g. Chumoukedima Town)"
+                aria-label="Owner map address"
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3.5 text-base text-[#1F2937]"
+              />
+
+              <button
+                type="button"
+                onClick={handleUseCurrentLocation}
+                disabled={ownerLocating}
+                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#EFE9DF] px-3 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9] disabled:opacity-60"
+              >
+                <MapPin className="h-4 w-4 text-[#15803D]" />
+                <span>{ownerLocating ? 'Getting Location...' : 'Use My Current Location'}</span>
+              </button>
+
+              {ownerLocMsg && (
+                <p className="text-xs font-semibold text-[#57534E]">{ownerLocMsg}</p>
+              )}
+            </div>
+
+            <div className="rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="adm-shop-pass" className="text-sm font-bold text-[#1F2937]">
+                  Shop Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setPasswordEditing((v) => !v)}
+                  className="inline-flex min-h-[40px] items-center rounded-xl bg-[#EFE9DF] px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7]"
+                >
+                  {passwordEditing ? 'Cancel' : 'Change Password'}
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  id="adm-shop-pass"
+                  type={showShopPassword ? 'text' : 'password'}
+                  readOnly={!passwordEditing}
+                  value={passwordEditing ? newPassword : passwordHash || ''}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder={passwordEditing ? 'Enter new password (min 6 chars)' : '••••••••'}
+                  className="min-w-0 flex-1 min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3.5 text-base text-[#1F2937]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowShopPassword((s) => !s)}
+                  aria-label={showShopPassword ? 'Hide shop password' : 'Show shop password'}
+                  className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-xl bg-[#EFE9DF] text-[#1C1917] border border-[#DDD5C7]"
+                >
+                  {showShopPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                </button>
+              </div>
             </div>
 
             <div>
@@ -978,6 +1094,10 @@ export function AdminPanel({
           <MessageBlocks config={config} slipData={slipData} />
         </div>
       )}
+
+      <footer className="pt-2 text-center text-[11px] font-medium text-[#78716C]">
+        {FOOTER_COPYRIGHT}
+      </footer>
     </main>
   );
 }

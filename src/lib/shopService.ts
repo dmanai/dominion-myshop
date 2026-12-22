@@ -129,6 +129,20 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
         typeof shopRow.pickup_available === 'boolean' ? shopRow.pickup_available : true,
       delivery_available:
         typeof shopRow.delivery_available === 'boolean' ? shopRow.delivery_available : true,
+      map_lat:
+        typeof shopRow.map_lat === 'number' && Number.isFinite(shopRow.map_lat)
+          ? shopRow.map_lat
+          : shopRow.map_lat !== null && shopRow.map_lat !== undefined && shopRow.map_lat !== ''
+          ? Number(shopRow.map_lat) || null
+          : null,
+      map_lng:
+        typeof shopRow.map_lng === 'number' && Number.isFinite(shopRow.map_lng)
+          ? shopRow.map_lng
+          : shopRow.map_lng !== null && shopRow.map_lng !== undefined && shopRow.map_lng !== ''
+          ? Number(shopRow.map_lng) || null
+          : null,
+      map_address: asString(shopRow.map_address),
+      custom_subdomain: asString(shopRow.custom_subdomain),
       plan: dbPlan,
       product_limit: enforcedLimit,
       items,
@@ -197,7 +211,8 @@ function isValidUuid(id: string): boolean {
  */
 export async function saveShopToSupabase(
   shopId: string,
-  config: ShopConfig
+  config: ShopConfig,
+  newPassword?: string
 ): Promise<{ error: string | null }> {
   if (!isSupabaseConfigured || !supabase) {
     const message = 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.';
@@ -219,7 +234,14 @@ export async function saveShopToSupabase(
     delivery_time: toNullable(config.delivery_time),
     pickup_available: Boolean(config.pickup_available),
     delivery_available: Boolean(config.delivery_available),
+    map_lat: config.map_lat,
+    map_lng: config.map_lng,
+    map_address: toNullable(config.map_address),
   };
+
+  if (newPassword && newPassword.trim().length > 0) {
+    payload.password_hash = newPassword.trim();
+  }
 
   // Update shops row; if an optional column is missing in schema cache, strip it and retry
   let remaining = { ...payload };

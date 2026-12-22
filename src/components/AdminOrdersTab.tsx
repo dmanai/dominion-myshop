@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { MapPin, RefreshCw } from 'lucide-react';
 import { getOrdersByShopId, updateOrderStatusInSupabase } from '../lib/shopService';
 import { BUYER_ORDER_STATUSES, BuyerOrderStatus, DbOrderRecord } from '../types';
 import { formatINR } from '../utils/whatsapp';
@@ -101,6 +101,23 @@ export function AdminOrdersTab({ shopId }: AdminOrdersTabProps) {
                 <p className="text-xs font-bold text-[#1F2937]">{order.buyer_name}</p>
                 <p className="text-xs text-[#57534E]">{order.buyer_phone}</p>
                 <p className="text-xs text-[#57534E] break-words">{order.buyer_address}</p>
+                {(() => {
+                  const mapMatch = order.buyer_address.match(
+                    /https?:\/\/(?:maps\.google\.com|www\.google\.com\/maps)\S+/i
+                  );
+                  if (!mapMatch) return null;
+                  return (
+                    <a
+                      href={mapMatch[0]}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1 inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#ECFDF5] px-2.5 py-1 text-xs font-bold text-[#15803D] border border-[#BBF7D0]"
+                    >
+                      <MapPin className="h-3.5 w-3.5 shrink-0" />
+                      <span>Open Buyer Location on Map</span>
+                    </a>
+                  );
+                })()}
               </div>
               <span
                 className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${

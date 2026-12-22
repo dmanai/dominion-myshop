@@ -50,20 +50,28 @@ export function TrustHeader({ config, shopSlug, onAdminClick }: TrustHeaderProps
             {config.shop_name}
           </h1>
 
-          {config.town && (
+          {(config.town || (config.map_lat !== null && config.map_lng !== null) || config.map_address) && (
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-medium text-[#57534E]">
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="h-4 w-4 shrink-0 text-[#15803D]" />
-                <span>{config.town}</span>
-              </span>
-              <a
-                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(config.town)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs font-bold text-[#15803D] underline underline-offset-2"
-              >
-                View on Map
-              </a>
+              {(config.map_address || config.town) && (
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="h-4 w-4 shrink-0 text-[#15803D]" />
+                  <span>{config.map_address || config.town}</span>
+                </span>
+              )}
+              {((config.map_lat !== null && config.map_lng !== null) || config.map_address) && (
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                    config.map_lat !== null && config.map_lng !== null
+                      ? `${config.map_lat},${config.map_lng}`
+                      : config.map_address
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-bold text-[#15803D] underline underline-offset-2"
+                >
+                  View on Map
+                </a>
+              )}
             </div>
           )}
         </div>
