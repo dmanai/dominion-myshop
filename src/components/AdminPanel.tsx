@@ -43,6 +43,8 @@ import { Tracker } from './Tracker';
 import { MessageBlocks } from './MessageBlocks';
 import { SafeImage } from './SafeImage';
 import { AdminOrdersTab } from './AdminOrdersTab';
+import { ShareShopButtons } from './ShareShopButtons';
+import { InstallAppButton } from './InstallAppButton';
 
 interface AdminPanelProps {
   config: ShopConfig;
@@ -404,6 +406,17 @@ export function AdminPanel({
             {shopSlug ? `View Storefront (/shop/${shopSlug})` : 'View Customer Storefront (/)'}
           </span>
         </button>
+
+        {shopSlug && (
+          <div className="mt-3 pt-3 border-t border-[#EFE9DF] space-y-2.5">
+            <ShareShopButtons
+              shopName={draft.shop_name || shopSlug}
+              shopSlug={shopSlug}
+              showLinkText
+            />
+            <InstallAppButton />
+          </div>
+        )}
       </header>
 
       {/* Admin Navigation Tabs — ONLY visible after login */}

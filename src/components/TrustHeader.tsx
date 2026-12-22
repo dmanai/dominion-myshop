@@ -2,13 +2,15 @@ import { Lock, MapPin, MessageCircle, ShieldCheck, Truck, Wallet } from 'lucide-
 import { ShopConfig } from '../types';
 import { buildWhatsAppUrl } from '../utils/whatsapp';
 import { SafeImage } from './SafeImage';
+import { ShareShopButtons } from './ShareShopButtons';
 
 interface TrustHeaderProps {
   config: ShopConfig;
+  shopSlug: string;
   onAdminClick?: () => void;
 }
 
-export function TrustHeader({ config, onAdminClick }: TrustHeaderProps) {
+export function TrustHeader({ config, shopSlug, onAdminClick }: TrustHeaderProps) {
   const chatUrl = buildWhatsAppUrl(
     config.whatsapp_number,
     `Hello ${config.shop_name}! I saw your shop page and would like to enquire.`
@@ -66,7 +68,7 @@ export function TrustHeader({ config, onAdminClick }: TrustHeaderProps) {
         </div>
       </div>
 
-      <div className="mt-4">
+      <div className="mt-4 space-y-2">
         <a
           href={chatUrl}
           target="_blank"
@@ -76,7 +78,8 @@ export function TrustHeader({ config, onAdminClick }: TrustHeaderProps) {
           <MessageCircle className="h-5 w-5 shrink-0" />
           <span>Chat on WhatsApp</span>
         </a>
-        <p className="mt-2 text-center text-xs text-[#57534E]">
+        <ShareShopButtons shopName={config.shop_name} shopSlug={shopSlug} />
+        <p className="text-center text-xs text-[#57534E]">
           No app download. No login. No cart. Order directly on WhatsApp.
         </p>
       </div>

@@ -383,12 +383,13 @@ function mapOrderRow(
 ): DbOrderRecord {
   const shopId = asString(row.shop_id);
   const shopInfo = shopMap?.get(shopId);
+  const rowSlug = asString(row.shop_slug);
   const itemsRaw = Array.isArray(row.items) ? (row.items as OrderItemSummary[]) : [];
   return {
     id: asString(row.id),
     shop_id: shopId,
-    shop_name: shopInfo?.name,
-    shop_slug: shopInfo?.slug,
+    shop_name: shopInfo?.name || asString(row.shop_name) || '',
+    shop_slug: rowSlug || shopInfo?.slug || '',
     order_code: asString(row.order_code, 'ORD-0000'),
     buyer_name: asString(row.buyer_name),
     buyer_phone: asString(row.buyer_phone),
@@ -402,6 +403,7 @@ function mapOrderRow(
 
 /**
  * Inserts a new buyer order into Supabase `orders` table.
+ * Attempts to store `shop_slug` as well (falls back gracefully if column not yet added).
  */
 export async function createOrderInSupabase(params: {
   shopId: string;
@@ -421,27 +423,39 @@ export async function createOrderInSupabase(params: {
   const orderCode = generateOrderCode(params.shopSlug);
   const phone10 = normalizePhone10(params.buyerPhone);
 
-  const { data, error } = await supabase
+  const basePayload = {
+    shop_id: params.shopId,
+    order_code: orderCode,
+    buyer_name: params.buyerName.trim(),
+    buyer_phone: phone10,
+    buyer_address: params.buyerAddress.trim(),
+    items: params.items,
+    total: params.total,
+    status: 'Pending',
+  };
+
+  let result = await supabase
     .from('orders')
-    .insert({
-      shop_id: params.shopId,
-      order_code: orderCode,
-      buyer_name: params.buyerName.trim(),
-      buyer_phone: phone10,
-      buyer_address: params.buyerAddress.trim(),
-      items: params.items,
-      total: params.total,
-      status: 'Pending',
-    })
+    .insert({ ...basePayload, shop_slug: params.shopSlug })
     .select('*')
     .single<Record<string, unknown>>();
 
-  if (error || !data) {
-    console.error('[Supabase] Error creating order:', error);
-    return { ok: false, error: error?.message || 'Failed to save order.' };
+  if (result.error && /Could not find the 'shop_slug' column/i.test(result.error.message)) {
+    result = await supabase
+      .from('orders')
+      .insert(basePayload)
+      .select('*')
+      .single<Record<string, unknown>>();
   }
 
-  return { ok: true, order: mapOrderRow(data) };
+  if (result.error || !result.data) {
+    console.error('[Supabase] Error creating order:', result.error);
+    return { ok: false, error: result.error?.message || 'Failed to save order.' };
+  }
+
+  const mapped = mapOrderRow(result.data);
+  if (!mapped.shop_slug) mapped.shop_slug = params.shopSlug;
+  return { ok: true, order: mapped };
 }
 
 /**
@@ -479,14 +493,14 @@ export async function getOrdersByBuyerPhone(
   if (shopIds.length > 0) {
     const { data: shopRows } = await supabase
       .from('shops')
-      .select('id, slug, name, shop_name')
+      .select('*')
       .in('id', shopIds);
 
     if (Array.isArray(shopRows)) {
       for (const s of shopRows as Record<string, unknown>[]) {
         const id = asString(s.id);
         const slug = asString(s.slug);
-        const name = asString(s.shop_name) || asString(s.name) || slug;
+        const name = asString(s.name) || asString(s.shop_name) || slug;
         if (id) shopMap.set(id, { name, slug });
       }
     }

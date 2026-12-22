@@ -109,8 +109,8 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-base font-extrabold text-[#1F2937]">{order.order_code}</p>
-                  <p className="text-xs font-semibold text-[#57534E]">
-                    {order.shop_name || 'Shop'}
+                  <p className="text-xs font-bold text-[#15803D]">
+                    {order.shop_name || (order.shop_slug ? order.shop_slug : 'Shop')}
                   </p>
                 </div>
                 <span
@@ -145,6 +145,14 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
                 </p>
                 <p className="text-base font-extrabold text-[#15803D]">{formatINR(order.total)}</p>
               </div>
+
+              <button
+                type="button"
+                onClick={() => onNavigate(order.shop_slug ? `/shop/${order.shop_slug}` : '/')}
+                className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#EFE9DF] px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
+              >
+                Back to {order.shop_name || 'Shop'}
+              </button>
             </article>
           ))}
         </section>
@@ -152,7 +160,10 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
 
       <button
         type="button"
-        onClick={() => onNavigate('/')}
+        onClick={() => {
+          const slug = orders.find((o) => o.shop_slug)?.shop_slug;
+          onNavigate(slug ? `/shop/${slug}` : '/');
+        }}
         className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#EFE9DF] px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
       >
         Back to Shop

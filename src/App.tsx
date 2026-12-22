@@ -12,6 +12,7 @@ import { MiniCatalog } from './components/MiniCatalog';
 import { AdminPanel } from './components/AdminPanel';
 import { JoinShopPage } from './components/JoinShopPage';
 import { TrackOrderPage } from './components/TrackOrderPage';
+import { InstallAppButton } from './components/InstallAppButton';
 import { getShopBySlug, saveShopToSupabase } from './lib/shopService';
 import { buildWhatsAppUrl } from './utils/whatsapp';
 
@@ -318,7 +319,11 @@ export function App() {
     <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] pb-10 overflow-x-hidden">
       <div className="mx-auto w-full max-w-[440px] md:max-w-[920px] lg:max-w-[1040px] px-3.5 pt-3.5 space-y-4">
         <main className="space-y-4">
-          <TrustHeader config={config} onAdminClick={() => navigateTo(adminPath)} />
+          <TrustHeader
+            config={config}
+            shopSlug={route.slug}
+            onAdminClick={() => navigateTo(adminPath)}
+          />
           <MiniCatalog
             config={config}
             shopId={shopId}
@@ -360,6 +365,8 @@ export function App() {
                 <span>Create Your Own Free Shop</span>
               </button>
             </div>
+
+            <InstallAppButton />
 
             <div className="flex items-center justify-between gap-2 pt-0.5">
               <p className="text-xs font-medium text-[#57534E]">
