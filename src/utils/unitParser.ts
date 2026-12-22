@@ -5,6 +5,12 @@ export const UNIT_OPTIONS = [
   'ml',
   'litre',
   'liter',
+  'pound',
+  'lb',
+  'half pound',
+  '1/2 pound',
+  '1 pound',
+  '2 pound',
   'pack',
   'piece',
   'jar',
@@ -14,6 +20,11 @@ export const UNIT_OPTIONS = [
   'bunch',
   'dozen',
   'plate',
+  'slice',
+  'loaf',
+  'tray',
+  'cup',
+  'tub',
 ] as const;
 
 export type UnitOption = (typeof UNIT_OPTIONS)[number];

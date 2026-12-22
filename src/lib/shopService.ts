@@ -177,6 +177,11 @@ function toNullable(val: string | undefined | null): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+function isValidUuid(id: string): boolean {
+  if (!id || id.startsWith('item-')) return false;
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+}
+
 /**
  * Persists shop metadata and products back to Supabase (called from /shop/:slug/admin Save Changes).
  * Sends ONLY allowed columns in `shops`: name, whatsapp, shop_photo, delivery_note, status_text, location, upi_id.
@@ -243,32 +248,33 @@ export async function saveShopToSupabase(
   }
 
   if (allowedItems.length > 0) {
-    const rows = allowedItems.map((item, index) => ({
-      id: item.id,
-      shop_id: shopId,
-      name: item.name,
-      unit: item.size,
-      price: item.price,
-      photo: toNullable(item.photo),
-      in_stock: item.in_stock,
-      sort_order: index,
-    }));
-
-    const { error: insertError } = await supabase.from('products').insert(rows);
-    if (insertError) {
-      // Fallback if the table uses `size` instead of `unit`
-      if (/Could not find the 'unit' column/i.test(insertError.message)) {
-        const fallbackRows = allowedItems.map((item, index) => ({
-          id: item.id,
+    const buildRows = (useUnitCol: boolean) =>
+      allowedItems.map((item, index) => {
+        const base: Record<string, unknown> = {
           shop_id: shopId,
           name: item.name,
-          size: item.size,
           price: item.price,
           photo: toNullable(item.photo),
           in_stock: item.in_stock,
           sort_order: index,
-        }));
-        const { error: fallbackError } = await supabase.from('products').insert(fallbackRows);
+        };
+        if (useUnitCol) {
+          base.unit = item.size;
+        } else {
+          base.size = item.size;
+        }
+        // Only send id if it is a real UUID from Supabase; otherwise let Supabase generate one
+        if (isValidUuid(item.id)) {
+          base.id = item.id;
+        }
+        return base;
+      });
+
+    const { error: insertError } = await supabase.from('products').insert(buildRows(true));
+    if (insertError) {
+      // Fallback if the table uses `size` instead of `unit`
+      if (/Could not find the 'unit' column/i.test(insertError.message)) {
+        const { error: fallbackError } = await supabase.from('products').insert(buildRows(false));
         if (fallbackError) {
           console.error('[Supabase] Error inserting products:', fallbackError);
           return { error: fallbackError.message };
