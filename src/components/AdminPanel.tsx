@@ -18,6 +18,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { adminPassword } from '../config/shopConfig';
+import { verifyShopPassword } from '../lib/shopService';
 import {
   OrderSlipData,
   OrderStatus,
@@ -36,13 +37,16 @@ import { MessageBlocks } from './MessageBlocks';
 
 interface AdminPanelProps {
   config: ShopConfig;
+  passwordHash?: string | null;
+  shopSlug?: string | null;
+  dataSource?: 'supabase' | 'local';
   slipData: OrderSlipData;
   trackerEntries: TrackerEntry[];
   onSlipChange: (next: OrderSlipData) => void;
   onAddTrackerEntry: (entry: Omit<TrackerEntry, 'id' | 'updated_at'>) => void;
   onUpdateTrackerStatus: (id: string, status: OrderStatus) => void;
   onDeleteTrackerEntry: (id: string) => void;
-  onSave: (next: ShopConfig) => void;
+  onSave: (next: ShopConfig) => Promise<string | null> | void;
   onReset: () => void;
   onGoToStorefront: () => void;
 }
@@ -62,6 +66,9 @@ const DEMO_PHOTO_OPTIONS = [
 
 export function AdminPanel({
   config,
+  passwordHash = null,
+  shopSlug = null,
+  dataSource = 'local',
   slipData,
   trackerEntries,
   onSlipChange,
@@ -76,11 +83,13 @@ export function AdminPanel({
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [passwordInput, setPasswordInput] = useState('');
   const [authError, setAuthError] = useState('');
+  const [checkingAuth, setCheckingAuth] = useState(false);
   const [adminTab, setAdminTab] = useState<AdminTab>('manage');
 
   const [draft, setDraft] = useState<ShopConfig>(config);
   const [showNumber, setShowNumber] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [exportedNotice, setExportedNotice] = useState(false);
   const [exportPreview, setExportPreview] = useState('');
 
@@ -88,9 +97,12 @@ export function AdminPanel({
     setDraft(config);
   }, [config]);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (passwordInput === adminPassword) {
+    setCheckingAuth(true);
+    const ok = await verifyShopPassword(passwordInput, passwordHash, adminPassword);
+    setCheckingAuth(false);
+    if (ok) {
       setIsAuthenticated(true);
       setAuthError('');
       setPasswordInput('');
@@ -162,10 +174,15 @@ export function AdminPanel({
     };
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const cleaned = buildSanitizedConfig();
     setDraft(cleaned);
-    onSave(cleaned);
+    setSaveError('');
+    const result = await onSave(cleaned);
+    if (typeof result === 'string' && result) {
+      setSaveError(result);
+      return;
+    }
     setSavedNotice(true);
     window.setTimeout(() => setSavedNotice(false), 2200);
   };
@@ -225,7 +242,7 @@ export function AdminPanel({
             </div>
           </div>
 
-          <form onSubmit={handleLogin} className="mt-5 space-y-3">
+          <form onSubmit={(e) => void handleLogin(e)} className="mt-5 space-y-3">
             <div>
               <label
                 htmlFor="admin-password"
@@ -258,10 +275,11 @@ export function AdminPanel({
 
             <button
               type="submit"
-              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
+              disabled={checkingAuth}
+              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534] disabled:opacity-60"
             >
               <Lock className="h-5 w-5" />
-              <span>Unlock Admin Panel</span>
+              <span>{checkingAuth ? 'Checking...' : 'Unlock Admin Panel'}</span>
             </button>
           </form>
 
@@ -311,7 +329,9 @@ export function AdminPanel({
               {draft.shop_name}
             </h1>
             <p className="text-xs text-[#57534E]">
-              Edits save to localStorage instantly. Export Config to update GitHub.
+              {dataSource === 'supabase'
+                ? `Connected to Supabase${shopSlug ? ` · /shop/${shopSlug}` : ''}`
+                : 'Edits save to localStorage instantly. Export Config to update GitHub.'}
             </p>
           </div>
           <button
@@ -330,7 +350,9 @@ export function AdminPanel({
           className="mt-3 inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#EFE9DF] px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
         >
           <ExternalLink className="h-4 w-4" />
-          <span>View Customer Storefront (/)</span>
+          <span>
+            {shopSlug ? `View Storefront (/shop/${shopSlug})` : 'View Customer Storefront (/)'}
+          </span>
         </button>
       </header>
 
@@ -594,15 +616,23 @@ export function AdminPanel({
 
           {/* Save / Export / Reset Actions */}
           <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-2.5">
+            {saveError && (
+              <p
+                role="alert"
+                className="rounded-xl bg-[#FEF2F2] px-3.5 py-2.5 text-sm font-bold text-[#991B1B] border border-[#FECACA]"
+              >
+                {saveError}
+              </p>
+            )}
             <button
               type="button"
-              onClick={handleSave}
+              onClick={() => void handleSave()}
               className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
             >
               {savedNotice ? (
                 <>
                   <Check className="h-5 w-5" />
-                  <span>Saved to localStorage!</span>
+                  <span>{dataSource === 'supabase' ? 'Saved to Supabase!' : 'Saved to localStorage!'}</span>
                 </>
               ) : (
                 <>
