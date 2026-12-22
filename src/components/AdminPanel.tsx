@@ -19,6 +19,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  User,
   Users,
 } from 'lucide-react';
 import { adminPassword } from '../config/shopConfig';
@@ -49,6 +50,7 @@ import { SafeImage } from './SafeImage';
 import { AdminOrdersTab } from './AdminOrdersTab';
 import { AdminDashboardTab } from './AdminDashboardTab';
 import { AdminCustomersTab } from './AdminCustomersTab';
+import { AdminProfileTab } from './AdminProfileTab';
 import { ShareShopButtons } from './ShareShopButtons';
 import { InstallAppButton } from './InstallAppButton';
 
@@ -69,7 +71,7 @@ interface AdminPanelProps {
   onGoToStorefront: () => void;
 }
 
-type AdminTab = 'dashboard' | 'manage' | 'orders' | 'customers' | 'slip' | 'status' | 'tracker';
+type AdminTab = 'dashboard' | 'manage' | 'orders' | 'customers' | 'profile' | 'slip' | 'status' | 'tracker';
 
 export function AdminPanel({
   config,
@@ -150,7 +152,8 @@ export function AdminPanel({
       setIsAuthenticated(true);
       setAuthError('');
       setPasswordInput('');
-      setAdminTab('dashboard');
+      const params = new URLSearchParams(window.location.search);
+      setAdminTab(params.get('tab') === 'profile' ? 'profile' : 'dashboard');
       try {
         localStorage.setItem(
           sessionAuthKey,
@@ -484,9 +487,10 @@ export function AdminPanel({
 
   const adminTabs: { id: AdminTab; label: string; icon: typeof Settings }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
-    { id: 'manage', label: 'Shop', icon: Settings },
     { id: 'orders', label: 'Orders', icon: ShoppingBag },
     { id: 'customers', label: 'Customers', icon: Users },
+    { id: 'profile', label: 'My Profile', icon: User },
+    { id: 'manage', label: 'Shop', icon: Settings },
     { id: 'slip', label: 'Slip', icon: FileImage },
     { id: 'status', label: 'Status', icon: Sparkles },
     { id: 'tracker', label: 'Tracker', icon: ClipboardList },
@@ -1361,6 +1365,20 @@ export function AdminPanel({
           shopName={draft.shop_name || config.shop_name}
           filterPhone={ordersFilterPhone}
           onClearFilter={() => setOrdersFilterPhone('')}
+        />
+      )}
+
+      {adminTab === 'profile' && (
+        <AdminProfileTab
+          shopId={shopId}
+          shopSlug={shopSlug || ''}
+          shopName={draft.shop_name || config.shop_name}
+          shopWhatsapp={draft.whatsapp_number || config.whatsapp_number}
+          passwordHash={passwordHash}
+          sessionMinutes={sessionMinutes}
+          onSessionMinutesChange={handleSessionMinutesChange}
+          onPasswordChanged={handleLogout}
+          onLogoutAll={handleLogout}
         />
       )}
 

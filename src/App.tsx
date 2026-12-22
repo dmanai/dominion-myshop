@@ -263,7 +263,10 @@ export function App() {
             </div>
           </section>
 
-          <SiteFooter onJoinClick={() => navigateTo('/join')} />
+          <SiteFooter
+            onJoinClick={() => navigateTo('/join')}
+            onProfileClick={() => navigateTo('/join')}
+          />
         </main>
       </div>
     );
@@ -325,7 +328,10 @@ export function App() {
           <p className="text-sm text-[#57534E]">
             No matching shop exists in Supabase table <span className="font-semibold">shops</span>.
           </p>
-          <SiteFooter onJoinClick={() => navigateTo('/join')} />
+          <SiteFooter
+            onJoinClick={() => navigateTo('/join')}
+            onProfileClick={() => navigateTo('/join')}
+          />
         </div>
       </div>
     );
@@ -411,6 +417,7 @@ export function App() {
             onJoinClick={() => navigateTo('/join')}
             adminHref={adminPath}
             onAdminClick={() => navigateTo(adminPath)}
+            onProfileClick={() => navigateTo(`${adminPath}?tab=profile`)}
           />
         </main>
       </div>

@@ -5,9 +5,15 @@ interface SiteFooterProps {
   onJoinClick?: () => void;
   adminHref?: string;
   onAdminClick?: () => void;
+  onProfileClick?: () => void;
 }
 
-export function SiteFooter({ onJoinClick, adminHref, onAdminClick }: SiteFooterProps) {
+export function SiteFooter({
+  onJoinClick,
+  adminHref,
+  onAdminClick,
+  onProfileClick,
+}: SiteFooterProps) {
   const handleJoin = () => {
     if (onJoinClick) {
       onJoinClick();
@@ -60,18 +66,29 @@ export function SiteFooter({ onJoinClick, adminHref, onAdminClick }: SiteFooterP
             A Hornbill AI Studio Product
           </p>
         </div>
-        {adminHref && onAdminClick && (
-          <a
-            href={adminHref}
-            onClick={(e) => {
-              e.preventDefault();
-              onAdminClick();
-            }}
-            className="no-print inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg px-3 text-xs font-medium text-[#78716C] hover:text-[#1F2937] transition"
-          >
-            Admin
-          </a>
-        )}
+        <div className="flex items-center gap-1 shrink-0">
+          {onProfileClick && (
+            <button
+              type="button"
+              onClick={onProfileClick}
+              className="no-print inline-flex min-h-[44px] items-center justify-center rounded-lg px-2.5 text-xs font-medium text-[#78716C] hover:text-[#1F2937] transition"
+            >
+              My Profile
+            </button>
+          )}
+          {adminHref && onAdminClick && (
+            <a
+              href={adminHref}
+              onClick={(e) => {
+                e.preventDefault();
+                onAdminClick();
+              }}
+              className="no-print inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg px-3 text-xs font-medium text-[#78716C] hover:text-[#1F2937] transition"
+            >
+              Admin
+            </a>
+          )}
+        </div>
       </div>
     </footer>
   );

@@ -732,3 +732,123 @@ export async function reduceStockForOrder(items: OrderItemSummary[]): Promise<vo
       .eq('id', item.id);
   }
 }
+
+export interface OwnerProfileData {
+  owner_name: string;
+  owner_phone: string;
+  owner_address: string;
+  bank_account: string;
+  bank_ifsc: string;
+  bank_name: string;
+  upi_id: string;
+  gst_number: string;
+  trade_licence: string;
+  fssai_number: string;
+  session_minutes: number;
+}
+
+/**
+ * ADMIN-ONLY fetch: Sensitive owner/bank/GST/licence fields are NEVER loaded by the customer storefront.
+ */
+export async function getOwnerProfile(
+  shopId: string
+): Promise<{ ok: true; profile: OwnerProfileData } | { ok: false; error: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, error: 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.' };
+  }
+
+  const { data, error } = await supabase
+    .from('shops')
+    .select('*')
+    .eq('id', shopId)
+    .maybeSingle<Record<string, unknown>>();
+
+  if (error || !data) {
+    console.error('[Supabase] Error fetching owner profile:', error);
+    return { ok: false, error: error?.message || 'Profile not found.' };
+  }
+
+  const minsRaw = Number(data.session_minutes);
+  const sessionMinutes = [5, 15, 30, 60].includes(minsRaw) ? minsRaw : 30;
+
+  return {
+    ok: true,
+    profile: {
+      owner_name: asString(data.owner_name),
+      owner_phone: asString(data.owner_phone),
+      owner_address: asString(data.owner_address),
+      bank_account: asString(data.bank_account),
+      bank_ifsc: asString(data.bank_ifsc),
+      bank_name: asString(data.bank_name),
+      upi_id: asString(data.upi_id),
+      gst_number: asString(data.gst_number),
+      trade_licence: asString(data.trade_licence),
+      fssai_number: asString(data.fssai_number),
+      session_minutes: sessionMinutes,
+    },
+  };
+}
+
+/**
+ * ADMIN-ONLY update: saves a partial Owner Profile section to `shops`.
+ * Strips missing optional columns automatically if SQL hasn't added them yet.
+ */
+export async function saveOwnerProfileSection(
+  shopId: string,
+  patch: Record<string, string | number | null>
+): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { error: 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.' };
+  }
+
+  let remaining: Record<string, string | number | null> = { ...patch };
+  for (let attempt = 0; attempt < Object.keys(patch).length; attempt++) {
+    const { error } = await supabase.from('shops').update(remaining).eq('id', shopId);
+    if (!error) return { error: null };
+
+    const missingMatch = error.message.match(/Could not find the '([^']+)' column/i);
+    if (missingMatch && missingMatch[1] in remaining) {
+      console.warn(`[Supabase] Column '${missingMatch[1]}' missing in shops table, omitting.`);
+      const next = { ...remaining };
+      delete next[missingMatch[1]];
+      remaining = next;
+      if (Object.keys(remaining).length === 0) return { error: null };
+      continue;
+    }
+
+    console.error('[Supabase] Error saving owner profile:', error);
+    return { error: error.message };
+  }
+  return { error: null };
+}
+
+/**
+ * ADMIN-ONLY password change: validates current password against Supabase before updating.
+ */
+export async function changeShopPassword(
+  shopId: string,
+  currentPassword: string,
+  newPassword: string,
+  storedHash: string | null,
+  fallbackPassword: string
+): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { error: 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.' };
+  }
+
+  const ok = await verifyShopPassword(currentPassword, storedHash, fallbackPassword);
+  if (!ok) {
+    return { error: 'Current password is wrong.' };
+  }
+
+  const { error } = await supabase
+    .from('shops')
+    .update({ password_hash: newPassword.trim() })
+    .eq('id', shopId);
+
+  if (error) {
+    console.error('[Supabase] Error updating password:', error);
+    return { error: error.message };
+  }
+  return { error: null };
+}
