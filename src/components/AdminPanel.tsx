@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Save,
   Settings,
+  ShoppingBag,
   Sparkles,
   Trash2,
   Upload,
@@ -40,9 +41,11 @@ import { StatusCard } from './StatusCard';
 import { Tracker } from './Tracker';
 import { MessageBlocks } from './MessageBlocks';
 import { SafeImage } from './SafeImage';
+import { AdminOrdersTab } from './AdminOrdersTab';
 
 interface AdminPanelProps {
   config: ShopConfig;
+  shopId?: string | null;
   passwordHash?: string | null;
   shopSlug?: string | null;
   dataSource?: 'supabase' | 'local';
@@ -57,10 +60,11 @@ interface AdminPanelProps {
   onGoToStorefront: () => void;
 }
 
-type AdminTab = 'manage' | 'slip' | 'status' | 'tracker';
+type AdminTab = 'manage' | 'orders' | 'slip' | 'status' | 'tracker';
 
 export function AdminPanel({
   config,
+  shopId = null,
   passwordHash = null,
   shopSlug = null,
   dataSource = 'local',
@@ -355,6 +359,7 @@ export function AdminPanel({
 
   const adminTabs: { id: AdminTab; label: string; icon: typeof Settings }[] = [
     { id: 'manage', label: 'Shop', icon: Settings },
+    { id: 'orders', label: 'Orders', icon: ShoppingBag },
     { id: 'slip', label: 'Slip', icon: FileImage },
     { id: 'status', label: 'Status', icon: Sparkles },
     { id: 'tracker', label: 'Tracker', icon: ClipboardList },
@@ -403,7 +408,7 @@ export function AdminPanel({
       {/* Admin Navigation Tabs — ONLY visible after login */}
       <nav
         aria-label="Admin sections"
-        className="no-print grid grid-cols-4 gap-1.5 rounded-2xl bg-[#EFE9DF] p-1.5 border border-[#E6DFD3]"
+        className="no-print grid grid-cols-5 gap-1.5 rounded-2xl bg-[#EFE9DF] p-1.5 border border-[#E6DFD3]"
       >
         {adminTabs.map((tab) => {
           const Icon = tab.icon;
@@ -782,6 +787,8 @@ export function AdminPanel({
           </section>
         </>
       )}
+
+      {adminTab === 'orders' && <AdminOrdersTab shopId={shopId} />}
 
       {adminTab === 'slip' && (
         <OrderSlip

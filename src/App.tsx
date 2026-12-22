@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MessageCircle } from 'lucide-react';
+import { MessageCircle, PackageSearch, Store } from 'lucide-react';
 import { CONFIG } from './config/shopConfig';
 import {
   OrderSlipData,
@@ -10,6 +10,8 @@ import {
 import { TrustHeader } from './components/TrustHeader';
 import { MiniCatalog } from './components/MiniCatalog';
 import { AdminPanel } from './components/AdminPanel';
+import { JoinShopPage } from './components/JoinShopPage';
+import { TrackOrderPage } from './components/TrackOrderPage';
 import { getShopBySlug, saveShopToSupabase } from './lib/shopService';
 import { buildWhatsAppUrl } from './utils/whatsapp';
 
@@ -17,12 +19,18 @@ const TRACKER_STORAGE_KEY = 'wa_first_nagaland_tracker_v1';
 const DEFAULT_SHOP_SLUG = 'first-pick';
 
 interface ParsedRoute {
-  mode: 'shop' | 'admin';
+  mode: 'shop' | 'admin' | 'join' | 'track';
   slug: string;
 }
 
 function parseRoute(pathname: string): ParsedRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/join') {
+    return { mode: 'join', slug: DEFAULT_SHOP_SLUG };
+  }
+  if (clean === '/track') {
+    return { mode: 'track', slug: DEFAULT_SHOP_SLUG };
+  }
   const shopAdminMatch = clean.match(/^\/shop\/([^/]+)\/admin$/i);
   if (shopAdminMatch) {
     return { mode: 'admin', slug: decodeURIComponent(shopAdminMatch[1]).toLowerCase() };
@@ -80,8 +88,15 @@ export function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Load shop + products STRICTLY from Supabase — NEVER fall back to demo data
+  // Load shop + products STRICTLY from Supabase when on shop or admin routes
   useEffect(() => {
+    if (route.mode === 'join' || route.mode === 'track') {
+      setLoadingShop(false);
+      setNotFoundSlug(null);
+      setSupabaseError(null);
+      return;
+    }
+
     let active = true;
     const slug = route.slug;
 
@@ -119,10 +134,14 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [route.slug]);
+  }, [route.mode, route.slug]);
 
   useEffect(() => {
-    if (config.shop_name) {
+    if (route.mode === 'join') {
+      document.title = 'Create Your Shop in 1 Minute — Dominion';
+    } else if (route.mode === 'track') {
+      document.title = 'Track Your Order — Dominion';
+    } else if (config.shop_name) {
       document.title =
         route.mode === 'admin'
           ? `Admin — ${config.shop_name}`
@@ -187,6 +206,22 @@ export function App() {
     setTrackerEntries((prev) => prev.filter((entry) => entry.id !== id));
   };
 
+  if (route.mode === 'join') {
+    return (
+      <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] pb-10 overflow-x-hidden">
+        <JoinShopPage onNavigate={navigateTo} />
+      </div>
+    );
+  }
+
+  if (route.mode === 'track') {
+    return (
+      <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] pb-10 overflow-x-hidden">
+        <TrackOrderPage onNavigate={navigateTo} />
+      </div>
+    );
+  }
+
   const adminPath = `/shop/${route.slug}/admin`;
   const shopPath = `/shop/${route.slug}`;
 
@@ -225,17 +260,26 @@ export function App() {
           <p className="text-sm text-[#57534E]">
             No matching shop exists in Supabase table <span className="font-semibold">shops</span>.
           </p>
+          <button
+            type="button"
+            onClick={() => navigateTo('/join')}
+            className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white"
+          >
+            <Store className="h-5 w-5" />
+            <span>Create Your Own Free Shop</span>
+          </button>
         </div>
       </div>
     );
   }
 
-  // Hidden /shop/:slug/admin route — login gate + Shop Editor + Slip + Status + Tracker
+  // Hidden /shop/:slug/admin route — login gate + Shop Editor + Orders + Slip + Status + Tracker
   if (route.mode === 'admin') {
     return (
       <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] pb-10 overflow-x-hidden">
         <AdminPanel
           config={config}
+          shopId={shopId}
           passwordHash={passwordHash}
           shopSlug={route.slug}
           dataSource="supabase"
@@ -264,9 +308,14 @@ export function App() {
       <div className="mx-auto w-full max-w-[440px] md:max-w-[920px] lg:max-w-[1040px] px-3.5 pt-3.5 space-y-4">
         <main className="space-y-4">
           <TrustHeader config={config} onAdminClick={() => navigateTo(adminPath)} />
-          <MiniCatalog config={config} />
+          <MiniCatalog
+            config={config}
+            shopId={shopId}
+            shopSlug={route.slug}
+            onTrackClick={() => navigateTo('/track')}
+          />
 
-          {/* Lightweight buyer CTA footer */}
+          {/* Lightweight buyer CTA + Track Order + Create Free Shop footer */}
           <footer className="rounded-3xl bg-[#EFE9DF] p-4 text-center border border-[#E6DFD3] space-y-2.5">
             <p className="text-sm font-bold text-[#1F2937]">
               Ready to order or have a question?
@@ -280,6 +329,27 @@ export function App() {
               <MessageCircle className="h-5 w-5 shrink-0" />
               <span>Chat on WhatsApp</span>
             </a>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => navigateTo('/track')}
+                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-white px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#FAF7F2]"
+              >
+                <PackageSearch className="h-4 w-4 text-[#15803D]" />
+                <span>Track Your Order</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateTo('/join')}
+                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-sm font-bold text-white transition hover:bg-[#166534]"
+              >
+                <Store className="h-4 w-4 shrink-0" />
+                <span>Create Your Own Free Shop</span>
+              </button>
+            </div>
+
             <div className="flex items-center justify-between gap-2 pt-0.5">
               <p className="text-xs font-medium text-[#57534E]">
                 {config.footer_link} · {config.town}

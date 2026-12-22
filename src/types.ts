@@ -63,3 +63,43 @@ export const ORDER_STATUSES: OrderStatus[] = [
   'DELIVERED',
   'CLOSED',
 ];
+
+export type BuyerOrderStatus =
+  | 'Pending'
+  | 'Confirmed'
+  | 'Packed'
+  | 'Shipped'
+  | 'Delivered'
+  | 'Cancelled';
+
+export const BUYER_ORDER_STATUSES: BuyerOrderStatus[] = [
+  'Pending',
+  'Confirmed',
+  'Packed',
+  'Shipped',
+  'Delivered',
+  'Cancelled',
+];
+
+export interface OrderItemSummary {
+  id: string;
+  name: string;
+  size: string;
+  price: number;
+  qty: number;
+}
+
+export interface DbOrderRecord {
+  id: string;
+  shop_id: string;
+  shop_name?: string;
+  shop_slug?: string;
+  order_code: string;
+  buyer_name: string;
+  buyer_phone: string;
+  buyer_address: string;
+  items: OrderItemSummary[];
+  total: number;
+  status: BuyerOrderStatus;
+  created_at: string;
+}

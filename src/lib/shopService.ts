@@ -1,4 +1,12 @@
-import { PLAN_LIMITS, PlanTier, ShopConfig, ShopItem } from '../types';
+import {
+  BuyerOrderStatus,
+  DbOrderRecord,
+  OrderItemSummary,
+  PLAN_LIMITS,
+  PlanTier,
+  ShopConfig,
+  ShopItem,
+} from '../types';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 export interface LoadedShopResult {
@@ -225,5 +233,255 @@ export async function saveShopToSupabase(
     }
   }
 
+  return { error: null };
+}
+
+/**
+ * Checks if a shop slug is already taken in Supabase.
+ */
+export async function checkSlugAvailable(
+  slug: string
+): Promise<{ available: boolean; error: string | null }> {
+  const cleanSlug = slug.trim().toLowerCase();
+  if (!cleanSlug) return { available: false, error: null };
+  if (!isSupabaseConfigured || !supabase) {
+    return {
+      available: false,
+      error: 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.',
+    };
+  }
+  const { data, error } = await supabase
+    .from('shops')
+    .select('id')
+    .eq('slug', cleanSlug)
+    .maybeSingle();
+
+  if (error) {
+    console.error('[Supabase] Slug check error:', error);
+    return { available: false, error: error.message };
+  }
+  return { available: !data, error: null };
+}
+
+/**
+ * Creates a new Free-plan shop in Supabase `shops` table.
+ */
+export async function createShopInSupabase(params: {
+  shopName: string;
+  slug: string;
+  whatsapp10: string;
+  password: string;
+}): Promise<{ ok: true; slug: string } | { ok: false; error: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    const message = 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.';
+    console.error('[Supabase] Create shop failed:', message);
+    return { ok: false, error: message };
+  }
+
+  const cleanSlug = params.slug.trim().toLowerCase();
+  const avail = await checkSlugAvailable(cleanSlug);
+  if (avail.error) return { ok: false, error: avail.error };
+  if (!avail.available) return { ok: false, error: 'Taken, try another' };
+
+  const whatsappFull = `91${params.whatsapp10.replace(/\D/g, '').slice(-10)}`;
+
+  const { error } = await supabase.from('shops').insert({
+    slug: cleanSlug,
+    name: params.shopName.trim(),
+    whatsapp: whatsappFull,
+    password_hash: params.password,
+    plan: 'Free',
+    is_active: true,
+  });
+
+  if (error) {
+    console.error('[Supabase] Error creating shop:', error);
+    return { ok: false, error: error.message };
+  }
+
+  return { ok: true, slug: cleanSlug };
+}
+
+export function generateOrderCode(slug: string): string {
+  const parts = slug
+    .trim()
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  let prefix = 'OR';
+  if (parts.length >= 2) {
+    prefix = `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  } else if (parts.length === 1) {
+    prefix = parts[0].slice(0, 2).toUpperCase().padEnd(2, 'X');
+  }
+  const num = Math.floor(1000 + Math.random() * 9000);
+  return `${prefix}-${num}`;
+}
+
+function normalizePhone10(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length >= 10) return digits.slice(-10);
+  return digits;
+}
+
+function mapOrderRow(
+  row: Record<string, unknown>,
+  shopMap?: Map<string, { name: string; slug: string }>
+): DbOrderRecord {
+  const shopId = asString(row.shop_id);
+  const shopInfo = shopMap?.get(shopId);
+  const itemsRaw = Array.isArray(row.items) ? (row.items as OrderItemSummary[]) : [];
+  return {
+    id: asString(row.id),
+    shop_id: shopId,
+    shop_name: shopInfo?.name,
+    shop_slug: shopInfo?.slug,
+    order_code: asString(row.order_code, 'ORD-0000'),
+    buyer_name: asString(row.buyer_name),
+    buyer_phone: asString(row.buyer_phone),
+    buyer_address: asString(row.buyer_address),
+    items: itemsRaw,
+    total: Number(row.total) || 0,
+    status: (asString(row.status, 'Pending') as BuyerOrderStatus) || 'Pending',
+    created_at: asString(row.created_at),
+  };
+}
+
+/**
+ * Inserts a new buyer order into Supabase `orders` table.
+ */
+export async function createOrderInSupabase(params: {
+  shopId: string;
+  shopSlug: string;
+  buyerName: string;
+  buyerPhone: string;
+  buyerAddress: string;
+  items: OrderItemSummary[];
+  total: number;
+}): Promise<{ ok: true; order: DbOrderRecord } | { ok: false; error: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    const message = 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.';
+    console.error('[Supabase] Create order failed:', message);
+    return { ok: false, error: message };
+  }
+
+  const orderCode = generateOrderCode(params.shopSlug);
+  const phone10 = normalizePhone10(params.buyerPhone);
+
+  const { data, error } = await supabase
+    .from('orders')
+    .insert({
+      shop_id: params.shopId,
+      order_code: orderCode,
+      buyer_name: params.buyerName.trim(),
+      buyer_phone: phone10,
+      buyer_address: params.buyerAddress.trim(),
+      items: params.items,
+      total: params.total,
+      status: 'Pending',
+    })
+    .select('*')
+    .single<Record<string, unknown>>();
+
+  if (error || !data) {
+    console.error('[Supabase] Error creating order:', error);
+    return { ok: false, error: error?.message || 'Failed to save order.' };
+  }
+
+  return { ok: true, order: mapOrderRow(data) };
+}
+
+/**
+ * Fetches all orders matching a buyer's phone number (no buyer login).
+ */
+export async function getOrdersByBuyerPhone(
+  phoneRaw: string
+): Promise<{ ok: true; orders: DbOrderRecord[] } | { ok: false; error: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    const message = 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.';
+    console.error('[Supabase] Track orders failed:', message);
+    return { ok: false, error: message };
+  }
+
+  const phone10 = normalizePhone10(phoneRaw);
+  if (phone10.length !== 10) {
+    return { ok: false, error: 'Please enter a valid 10-digit phone number.' };
+  }
+
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*')
+    .or(`buyer_phone.eq.${phone10},buyer_phone.eq.91${phone10}`)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.error('[Supabase] Error fetching buyer orders:', error);
+    return { ok: false, error: error.message };
+  }
+
+  const rows = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+  const shopIds = Array.from(new Set(rows.map((r) => asString(r.shop_id)).filter(Boolean)));
+  const shopMap = new Map<string, { name: string; slug: string }>();
+
+  if (shopIds.length > 0) {
+    const { data: shopRows } = await supabase
+      .from('shops')
+      .select('id, slug, name, shop_name')
+      .in('id', shopIds);
+
+    if (Array.isArray(shopRows)) {
+      for (const s of shopRows as Record<string, unknown>[]) {
+        const id = asString(s.id);
+        const slug = asString(s.slug);
+        const name = asString(s.shop_name) || asString(s.name) || slug;
+        if (id) shopMap.set(id, { name, slug });
+      }
+    }
+  }
+
+  return { ok: true, orders: rows.map((row) => mapOrderRow(row, shopMap)) };
+}
+
+/**
+ * Fetches all orders for a specific shop, newest first (Seller Admin Orders tab).
+ */
+export async function getOrdersByShopId(
+  shopId: string
+): Promise<{ ok: true; orders: DbOrderRecord[] } | { ok: false; error: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, error: 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.' };
+  }
+
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*')
+    .eq('shop_id', shopId)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.error('[Supabase] Error fetching shop orders:', error);
+    return { ok: false, error: error.message };
+  }
+
+  const rows = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+  return { ok: true, orders: rows.map((row) => mapOrderRow(row)) };
+}
+
+/**
+ * Updates an order status immediately in Supabase.
+ */
+export async function updateOrderStatusInSupabase(
+  orderId: string,
+  status: BuyerOrderStatus
+): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { error: 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.' };
+  }
+
+  const { error } = await supabase.from('orders').update({ status }).eq('id', orderId);
+  if (error) {
+    console.error('[Supabase] Error updating order status:', error);
+    return { error: error.message };
+  }
   return { error: null };
 }
