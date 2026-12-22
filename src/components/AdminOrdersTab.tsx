@@ -7,6 +7,8 @@ import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
 interface AdminOrdersTabProps {
   shopId: string | null;
   shopName: string;
+  filterPhone?: string;
+  onClearFilter?: () => void;
 }
 
 const STATUS_BADGE: Record<BuyerOrderStatus, string> = {
@@ -26,7 +28,12 @@ function toIndianWaNumber(rawPhone: string): string {
   return '';
 }
 
-export function AdminOrdersTab({ shopId, shopName }: AdminOrdersTabProps) {
+export function AdminOrdersTab({
+  shopId,
+  shopName,
+  filterPhone = '',
+  onClearFilter,
+}: AdminOrdersTabProps) {
   const [orders, setOrders] = useState<DbOrderRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -129,8 +136,28 @@ export function AdminOrdersTab({ shopId, shopName }: AdminOrdersTabProps) {
         </p>
       )}
 
+      {filterPhone && (
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECFDF5] px-3 py-2 border border-[#BBF7D0]">
+          <p className="text-xs font-bold text-[#15803D]">
+            Showing orders for: {filterPhone}
+          </p>
+          {onClearFilter && (
+            <button
+              type="button"
+              onClick={onClearFilter}
+              className="text-xs font-bold text-[#1C1917] underline"
+            >
+              Show All
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="space-y-3">
-        {orders.map((order) => {
+        {(filterPhone
+          ? orders.filter((o) => o.buyer_phone.replace(/\D/g, '').endsWith(filterPhone))
+          : orders
+        ).map((order) => {
           const isPickup = /^pickup/i.test(order.buyer_address.trim());
           const mapMatch = order.buyer_address.match(
             /https?:\/\/(?:maps\.google\.com|www\.google\.com\/maps)\S+/i

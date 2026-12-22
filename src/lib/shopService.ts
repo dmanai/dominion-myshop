@@ -590,3 +590,71 @@ export async function updateOrderStatusInSupabase(
   }
   return { error: null };
 }
+
+export interface CustomerNoteRecord {
+  shop_slug: string;
+  phone: string;
+  note: string;
+  updated_at?: string;
+}
+
+/**
+ * Fetches CRM customer notes for a shop from `customer_notes` table.
+ */
+export async function getCustomerNotes(
+  shopSlug: string
+): Promise<{ ok: true; notes: Record<string, string> } | { ok: false; error: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, error: 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.' };
+  }
+
+  const { data, error } = await supabase
+    .from('customer_notes')
+    .select('shop_slug, phone, note, updated_at')
+    .eq('shop_slug', shopSlug);
+
+  if (error) {
+    console.warn('[Supabase] customer_notes fetch warning:', error.message);
+    return { ok: false, error: error.message };
+  }
+
+  const map: Record<string, string> = {};
+  if (Array.isArray(data)) {
+    for (const row of data as CustomerNoteRecord[]) {
+      if (row.phone) {
+        map[row.phone] = row.note || '';
+      }
+    }
+  }
+  return { ok: true, notes: map };
+}
+
+/**
+ * Saves or updates a CRM note for a customer phone in `customer_notes`.
+ */
+export async function saveCustomerNote(
+  shopSlug: string,
+  phone: string,
+  note: string
+): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { error: 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.' };
+  }
+
+  const cleanPhone = normalizePhone10(phone);
+  const { error } = await supabase.from('customer_notes').upsert(
+    {
+      shop_slug: shopSlug,
+      phone: cleanPhone,
+      note: note.trim(),
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'shop_slug,phone' }
+  );
+
+  if (error) {
+    console.error('[Supabase] Error saving customer note:', error);
+    return { error: error.message };
+  }
+  return { error: null };
+}

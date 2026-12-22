@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  BarChart3,
   Check,
   ClipboardList,
   Copy,
@@ -19,6 +20,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Users,
 } from 'lucide-react';
 import { adminPassword } from '../config/shopConfig';
 import { verifyShopPassword } from '../lib/shopService';
@@ -45,6 +47,8 @@ import { Tracker } from './Tracker';
 import { MessageBlocks } from './MessageBlocks';
 import { SafeImage } from './SafeImage';
 import { AdminOrdersTab } from './AdminOrdersTab';
+import { AdminDashboardTab } from './AdminDashboardTab';
+import { AdminCustomersTab } from './AdminCustomersTab';
 import { ShareShopButtons } from './ShareShopButtons';
 import { InstallAppButton } from './InstallAppButton';
 
@@ -65,7 +69,7 @@ interface AdminPanelProps {
   onGoToStorefront: () => void;
 }
 
-type AdminTab = 'manage' | 'orders' | 'slip' | 'status' | 'tracker';
+type AdminTab = 'dashboard' | 'manage' | 'orders' | 'customers' | 'slip' | 'status' | 'tracker';
 
 export function AdminPanel({
   config,
@@ -89,7 +93,8 @@ export function AdminPanel({
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [authError, setAuthError] = useState('');
   const [checkingAuth, setCheckingAuth] = useState(false);
-  const [adminTab, setAdminTab] = useState<AdminTab>('manage');
+  const [adminTab, setAdminTab] = useState<AdminTab>('dashboard');
+  const [ordersFilterPhone, setOrdersFilterPhone] = useState<string>('');
 
   const [draft, setDraft] = useState<ShopConfig>(config);
   const [showNumber, setShowNumber] = useState(false);
@@ -118,7 +123,7 @@ export function AdminPanel({
       setIsAuthenticated(true);
       setAuthError('');
       setPasswordInput('');
-      setAdminTab('manage');
+      setAdminTab('dashboard');
     } else {
       setAuthError('Wrong password');
     }
@@ -409,8 +414,10 @@ export function AdminPanel({
     : '';
 
   const adminTabs: { id: AdminTab; label: string; icon: typeof Settings }[] = [
+    { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
     { id: 'manage', label: 'Shop', icon: Settings },
     { id: 'orders', label: 'Orders', icon: ShoppingBag },
+    { id: 'customers', label: 'Customers', icon: Users },
     { id: 'slip', label: 'Slip', icon: FileImage },
     { id: 'status', label: 'Status', icon: Sparkles },
     { id: 'tracker', label: 'Tracker', icon: ClipboardList },
@@ -470,7 +477,7 @@ export function AdminPanel({
       {/* Admin Navigation Tabs — ONLY visible after login */}
       <nav
         aria-label="Admin sections"
-        className="no-print grid grid-cols-5 gap-1.5 rounded-2xl bg-[#EFE9DF] p-1.5 border border-[#E6DFD3]"
+        className="no-print flex gap-1.5 overflow-x-auto rounded-2xl bg-[#EFE9DF] p-1.5 border border-[#E6DFD3]"
       >
         {adminTabs.map((tab) => {
           const Icon = tab.icon;
@@ -481,7 +488,7 @@ export function AdminPanel({
               type="button"
               onClick={() => setAdminTab(tab.id)}
               aria-current={active ? 'page' : undefined}
-              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-bold transition ${
+              className={`flex min-h-[48px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-3 text-[11px] font-bold transition ${
                 active
                   ? 'bg-[#15803D] text-white shadow-sm'
                   : 'bg-transparent text-[#57534E] hover:bg-white/70 hover:text-[#1C1917]'
@@ -493,6 +500,13 @@ export function AdminPanel({
           );
         })}
       </nav>
+
+      {adminTab === 'dashboard' && (
+        <AdminDashboardTab
+          shopId={shopId}
+          shopName={draft.shop_name || config.shop_name}
+        />
+      )}
 
       {adminTab === 'manage' && (
         <>
@@ -1085,7 +1099,25 @@ export function AdminPanel({
       )}
 
       {adminTab === 'orders' && (
-        <AdminOrdersTab shopId={shopId} shopName={draft.shop_name || config.shop_name} />
+        <AdminOrdersTab
+          shopId={shopId}
+          shopName={draft.shop_name || config.shop_name}
+          filterPhone={ordersFilterPhone}
+          onClearFilter={() => setOrdersFilterPhone('')}
+        />
+      )}
+
+      {adminTab === 'customers' && (
+        <AdminCustomersTab
+          shopId={shopId}
+          shopSlug={shopSlug || ''}
+          shopName={draft.shop_name || config.shop_name}
+          onViewOrders={(phone) => {
+            setOrdersFilterPhone(phone);
+            setAdminTab('orders');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
       )}
 
       {adminTab === 'slip' && (
