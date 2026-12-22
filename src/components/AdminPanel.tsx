@@ -9,7 +9,6 @@ import {
   EyeOff,
   FileImage,
   Lock,
-  LogOut,
   MapPin,
   MessageCircle,
   Plus,
@@ -88,8 +87,35 @@ export function AdminPanel({
   onReset,
   onGoToStorefront,
 }: AdminPanelProps) {
-  // Auth is kept strictly in memory so localStorage/sessionStorage/URL edits cannot bypass login
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const slugKey = (shopSlug || 'default').toLowerCase();
+  const sessionAuthKey = `myshop_admin_auth_${slugKey}`;
+  const sessionMinsKey = `myshop_admin_session_mins_${slugKey}`;
+
+  const [sessionMinutes, setSessionMinutes] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem(sessionMinsKey));
+      if ([5, 15, 30, 60].includes(saved)) return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 30;
+  });
+
+  // Never store plain password — store only { shop_slug, expires_at }
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem(sessionAuthKey);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw) as { shop_slug?: string; expires_at?: number };
+      return (
+        parsed?.shop_slug === slugKey &&
+        typeof parsed?.expires_at === 'number' &&
+        Date.now() < parsed.expires_at
+      );
+    } catch {
+      return false;
+    }
+  });
   const [passwordInput, setPasswordInput] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -125,6 +151,17 @@ export function AdminPanel({
       setAuthError('');
       setPasswordInput('');
       setAdminTab('dashboard');
+      try {
+        localStorage.setItem(
+          sessionAuthKey,
+          JSON.stringify({
+            shop_slug: slugKey,
+            expires_at: Date.now() + sessionMinutes * 60 * 1000,
+          })
+        );
+      } catch {
+        // ignore storage errors
+      }
     } else {
       setAuthError('Wrong password');
     }
@@ -135,6 +172,29 @@ export function AdminPanel({
     setPasswordInput('');
     setAuthError('');
     setExportPreview('');
+    try {
+      localStorage.removeItem(sessionAuthKey);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleSessionMinutesChange = (mins: number) => {
+    setSessionMinutes(mins);
+    try {
+      localStorage.setItem(sessionMinsKey, String(mins));
+      if (isAuthenticated) {
+        localStorage.setItem(
+          sessionAuthKey,
+          JSON.stringify({
+            shop_slug: slugKey,
+            expires_at: Date.now() + mins * 60 * 1000,
+          })
+        );
+      }
+    } catch {
+      // ignore storage errors
+    }
   };
 
   const updateField = <K extends keyof ShopConfig>(key: K, value: ShopConfig[K]) => {
@@ -455,8 +515,7 @@ export function AdminPanel({
             onClick={handleLogout}
             className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#EFE9DF] px-3 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
           >
-            <LogOut className="h-4 w-4" />
-            <span>Logout</span>
+            <span>🔒 Logout</span>
           </button>
         </div>
 
@@ -723,6 +782,31 @@ export function AdminPanel({
                 >
                   {showShopPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                 </button>
+              </div>
+
+              <div className="pt-2 border-t border-[#E6DFD3] space-y-1.5">
+                <span className="block text-xs font-bold text-[#57534E]">
+                  Admin Login Session (stay signed in)
+                </span>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[5, 15, 30, 60].map((mins) => {
+                    const active = sessionMinutes === mins;
+                    return (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => handleSessionMinutesChange(mins)}
+                        className={`min-h-[44px] rounded-xl text-xs font-bold border transition ${
+                          active
+                            ? 'bg-[#15803D] text-white border-[#15803D]'
+                            : 'bg-[#EFE9DF] text-[#1C1917] border-[#DDD5C7]'
+                        }`}
+                      >
+                        {mins} min
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 

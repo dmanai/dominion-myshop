@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MessageCircle, Search, X } from 'lucide-react';
-import { getOrdersByShopId } from '../lib/shopService';
+import { getOrdersByShopId, saveCustomerNote } from '../lib/shopService';
 import { buildDynamicShopUrl } from '../utils/shopUrl';
 import { buildWhatsAppUrl } from '../utils/whatsapp';
 
@@ -16,6 +16,20 @@ interface CrmRecipient {
   name: string;
   lastOrderAt: string;
   isSleeping: boolean;
+}
+
+interface ContactPickerEntry {
+  name?: string[];
+  tel?: string[];
+}
+
+interface NavigatorWithContacts extends Navigator {
+  contacts?: {
+    select: (
+      properties: string[],
+      options?: { multiple?: boolean }
+    ) => Promise<ContactPickerEntry[]>;
+  };
 }
 
 function normalizePhone10(raw: string): string {
@@ -34,6 +48,14 @@ export function ShareToCustomerModal({
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sendListOpen, setSendListOpen] = useState(false);
+
+  // Share to New Number state
+  const [newPhone, setNewPhone] = useState('');
+  const [newName, setNewName] = useState('');
+  const [newPhoneError, setNewPhoneError] = useState('');
+  const [sentNewNumber, setSentNewNumber] = useState(false);
+  const [noteSavedMsg, setNoteSavedMsg] = useState('');
+  const [contactsHint, setContactsHint] = useState('');
 
   useEffect(() => {
     if (!shopId) return;
@@ -97,7 +119,7 @@ export function ShareToCustomerModal({
 
   const shopLink = buildDynamicShopUrl(shopSlug);
   const buildMsg = (name: string) =>
-    `Hello ${name}, fresh stock at ${shopName}! Order here: ${shopLink}`;
+    `Hello ${name || 'friend'}, check my shop: ${shopLink}`;
 
   const selectedList = customers.filter((c) => selected.has(c.phone));
 
@@ -111,6 +133,59 @@ export function ShareToCustomerModal({
       return;
     }
     setSendListOpen(true);
+  };
+
+  const handleSendNewNumber = () => {
+    setNewPhoneError('');
+    setNoteSavedMsg('');
+    const digits = newPhone.replace(/\D/g, '');
+    if (digits.length !== 10) {
+      setNewPhoneError('Enter valid 10-digit number');
+      return;
+    }
+    const url = buildWhatsAppUrl(`91${digits}`, buildMsg(newName.trim()));
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setSentNewNumber(true);
+  };
+
+  const handleSaveAsNote = async () => {
+    const digits = newPhone.replace(/\D/g, '');
+    if (digits.length !== 10) return;
+    const noteText = newName.trim()
+      ? `${newName.trim()} - Shared shop link`
+      : 'Shared shop link';
+    const { error } = await saveCustomerNote(shopSlug, digits, noteText);
+    if (error) {
+      setNoteSavedMsg(error);
+    } else {
+      setNoteSavedMsg('Saved to Customer Notes!');
+    }
+  };
+
+  const handlePickContact = async () => {
+    setContactsHint('');
+    const nav = navigator as NavigatorWithContacts;
+    if (!nav.contacts || typeof nav.contacts.select !== 'function') {
+      setContactsHint(
+        'Contacts picker not supported on this browser - Type number above, or open WhatsApp > Select contact > Paste shop link.'
+      );
+      return;
+    }
+    try {
+      const picked = await nav.contacts.select(['name', 'tel'], { multiple: false });
+      const first = picked?.[0];
+      if (!first) return;
+      const pickedTel = first.tel?.[0] || '';
+      const pickedName = first.name?.[0] || '';
+      const digits10 = normalizePhone10(pickedTel);
+      if (digits10) setNewPhone(digits10);
+      if (pickedName) setNewName(pickedName);
+      setNewPhoneError('');
+    } catch {
+      setContactsHint(
+        'Contacts picker not supported on this browser - Type number above, or open WhatsApp > Select contact > Paste shop link.'
+      );
+    }
   };
 
   return (
@@ -129,7 +204,7 @@ export function ShareToCustomerModal({
             <p className="text-xs text-[#57534E]">
               {sendListOpen
                 ? 'Tap each customer to send on WhatsApp (1-by-1).'
-                : 'Choose customers to share your shop link.'}
+                : `Share ${shopName} link with new or existing customers.`}
             </p>
           </div>
           <button
@@ -141,6 +216,84 @@ export function ShareToCustomerModal({
             <X className="h-5 w-5" />
           </button>
         </div>
+
+        {/* Share to New Number Box */}
+        {!sendListOpen && (
+          <div className="rounded-2xl bg-[#ECFDF5] p-3.5 border border-[#BBF7D0] space-y-2.5">
+            <p className="text-sm font-extrabold text-[#15803D]">📱 Share to New Number</p>
+
+            <div className="flex items-center gap-2">
+              <span className="inline-flex min-h-[48px] shrink-0 items-center rounded-xl bg-white px-3 text-sm font-bold text-[#1C1917] border border-[#DDD5C7]">
+                +91
+              </span>
+              <input
+                type="tel"
+                inputMode="numeric"
+                maxLength={10}
+                value={newPhone}
+                onChange={(e) => {
+                  setNewPhone(e.target.value.replace(/\D/g, '').slice(0, 10));
+                  setNewPhoneError('');
+                  setSentNewNumber(false);
+                }}
+                placeholder="10-digit mobile number"
+                className="min-w-0 flex-1 min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base text-[#1F2937]"
+              />
+            </div>
+
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="Name (optional)"
+              className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base text-[#1F2937]"
+            />
+
+            {newPhoneError && (
+              <p role="alert" className="text-xs font-bold text-[#991B1B]">
+                {newPhoneError}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={handleSendNewNumber}
+              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#15803D] px-4 text-sm font-bold text-white shadow-sm"
+            >
+              <MessageCircle className="h-4 w-4" />
+              <span>Send on WhatsApp</span>
+            </button>
+
+            {sentNewNumber && (
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handleSaveAsNote()}
+                  className="inline-flex w-full min-h-[44px] items-center justify-center rounded-xl bg-white px-3 text-xs font-bold text-[#15803D] border border-[#15803D]"
+                >
+                  Save as Customer Note
+                </button>
+                {noteSavedMsg && (
+                  <p className="text-center text-xs font-bold text-[#15803D]">{noteSavedMsg}</p>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void handlePickContact()}
+              className="inline-flex w-full min-h-[44px] items-center justify-center rounded-xl bg-[#EFE9DF] px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7]"
+            >
+              📒 Pick from Phone Contacts
+            </button>
+
+            {contactsHint && (
+              <p className="rounded-xl bg-white px-3 py-2 text-[11px] font-medium text-[#57534E] border border-[#E6DFD3]">
+                {contactsHint}
+              </p>
+            )}
+          </div>
+        )}
 
         {sendListOpen ? (
           <div className="space-y-2">
