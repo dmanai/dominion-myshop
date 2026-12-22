@@ -21,10 +21,9 @@ interface MiniCatalogProps {
   onTrackClick: () => void;
 }
 
-function buildItemShareUrl(item: ShopItem, shopName: string, shopSlug: string): string {
+function buildItemShareUrl(shopSlug: string): string {
   const shopLink = buildPublicShopUrl(shopSlug);
-  const unitPart = item.size ? ` / ${item.size}` : '';
-  const text = `Check this ${item.name} - ₹${item.price}${unitPart} from ${shopName} ${shopLink}`;
+  const text = `Check my shop: ${shopLink}`;
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
@@ -33,7 +32,12 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
   const visibleItems = config.items.slice(0, effectiveLimit);
   const inStockCount = visibleItems.filter((item) => item.in_stock).length;
 
+  const canPickup = config.pickup_available;
+  const canDelivery = config.delivery_available;
+  const defaultMode: 'Pickup' | 'Delivery' = canDelivery ? 'Delivery' : 'Pickup';
+
   const [orderingItem, setOrderingItem] = useState<ShopItem | null>(null);
+  const [fulfilmentMode, setFulfilmentMode] = useState<'Pickup' | 'Delivery'>(defaultMode);
   const [qty, setQty] = useState(1);
   const [buyerName, setBuyerName] = useState('');
   const [buyerPhone, setBuyerPhone] = useState('');
@@ -49,6 +53,7 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
 
   const openOrderForm = (item: ShopItem) => {
     setOrderingItem(item);
+    setFulfilmentMode(config.delivery_available ? 'Delivery' : 'Pickup');
     setQty(1);
     setOrderError('');
     setLocationError('');
@@ -65,8 +70,10 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
     setPlacedOrderCode(null);
   };
 
+  const isPickup = fulfilmentMode === 'Pickup' || !canDelivery;
+
   const computeDeliveryFee = (subtotal: number): number => {
-    if (!config.delivery_available) return 0;
+    if (isPickup || !canDelivery) return 0;
     if (config.delivery_fee <= 0) return 0;
     if (config.free_delivery_above > 0 && subtotal >= config.free_delivery_above) {
       return 0;
@@ -106,6 +113,7 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
     const cleanName = buyerName.trim();
     const digits = buyerPhone.replace(/\D/g, '');
     const cleanAddress = buyerAddress.trim();
+    const pickupAddr = config.pickup_address || config.map_address || config.town || 'Shop';
 
     if (!cleanName) {
       setOrderError('Please enter your name.');
@@ -115,7 +123,7 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
       setOrderError('Please enter a valid 10-digit phone number.');
       return;
     }
-    if (!cleanAddress) {
+    if (!isPickup && !cleanAddress) {
       setOrderError('Please enter your delivery address.');
       return;
     }
@@ -129,13 +137,17 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
     const deliveryFee = computeDeliveryFee(subtotal);
     const total = subtotal + deliveryFee;
 
+    const storedAddress = isPickup
+      ? `Pickup - Collect from ${pickupAddr}`
+      : cleanAddress;
+
     setSubmitting(true);
     const res = await createOrderInSupabase({
       shopId,
       shopSlug,
       buyerName: cleanName,
       buyerPhone: digits,
-      buyerAddress: cleanAddress,
+      buyerAddress: storedAddress,
       items: [
         {
           id: orderingItem.id,
@@ -155,17 +167,20 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
     }
 
     const orderCode = res.order.order_code;
+    const modeSummary = isPickup
+      ? 'Pickup (Free)'
+      : `Delivery (${deliveryFee === 0 ? 'Free' : formatINR(deliveryFee)})`;
+    const addressLine = isPickup ? `Pickup (${pickupAddr})` : cleanAddress;
+
     const message = [
-      `Hello ${config.shop_name}!`,
+      `New Order - ${config.shop_name}`,
       `Order ID: ${orderCode}`,
-      `• Item: ${orderingItem.name} (${orderingItem.size}) × ${safeQty}`,
-      `• Subtotal: ${formatINR(subtotal)}`,
-      `• Delivery Fee: ${deliveryFee === 0 ? 'Free' : formatINR(deliveryFee)}`,
-      `• Total: ${formatINR(total)}`,
-      `• Name: ${cleanName}`,
-      `• Phone: ${digits}`,
-      `• Address: ${cleanAddress}`,
-      `Please confirm my order.`,
+      `- Item: ${orderingItem.name} (${orderingItem.size}) x ${safeQty} - ${formatINR(subtotal)}`,
+      `- Subtotal: ${formatINR(subtotal)} | Pickup / Delivery: ${modeSummary} | Total: ${formatINR(total)}`,
+      `- Name: ${cleanName}`,
+      `- Phone: ${digits}`,
+      `- Address: ${addressLine}`,
+      `Track: https://myshop.hornbillaistudio.in/track`,
     ].join('\n');
 
     const waUrl = buildWhatsAppUrl(config.whatsapp_number, message);
@@ -177,6 +192,7 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
   const modalSubtotal = orderingItem ? orderingItem.price * Math.max(1, qty) : 0;
   const modalDeliveryFee = computeDeliveryFee(modalSubtotal);
   const modalTotal = modalSubtotal + modalDeliveryFee;
+  const pickupLabel = config.pickup_address || config.map_address || config.town || 'Shop';
 
   return (
     <section aria-labelledby="catalog-heading" className="space-y-3">
@@ -206,7 +222,7 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 items-stretch">
           {visibleItems.map((item) => {
             const isOutOfStock = !item.in_stock;
-            const shareUrl = buildItemShareUrl(item, config.shop_name, shopSlug);
+            const shareUrl = buildItemShareUrl(shopSlug);
 
             return (
               <article
@@ -215,7 +231,7 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
                   isOutOfStock ? 'opacity-60 grayscale-[20%]' : ''
                 }`}
               >
-                <div className="relative aspect-[5/4] w-full overflow-hidden rounded-xl bg-[#E7E5E4]">
+                <div className="relative aspect-[5/4] w-full overflow-hidden rounded-xl bg-[#ECFDF5]">
                   <SafeImage src={item.photo} alt={item.name} kind="product" />
                   <span
                     className={`absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold shadow-sm border ${
@@ -270,7 +286,7 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
                       href={shareUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={`Share ${item.name} on WhatsApp`}
+                      aria-label={`Share ${config.shop_name} on WhatsApp`}
                       className="inline-flex min-h-[48px] min-w-[44px] shrink-0 items-center justify-center rounded-xl bg-[#EFE9DF] text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
                     >
                       <Share2 className="h-4 w-4" />
@@ -283,7 +299,7 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
         </div>
       )}
 
-      {/* Light Warm Buyer Order Sheet (zero dark cards/modals) */}
+      {/* Light Warm Buyer Order Sheet */}
       {orderingItem && (
         <div
           role="dialog"
@@ -303,10 +319,10 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
               </div>
               <div className="flex items-center gap-1.5">
                 <a
-                  href={buildItemShareUrl(orderingItem, config.shop_name, shopSlug)}
+                  href={buildItemShareUrl(shopSlug)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label={`Share ${orderingItem.name} on WhatsApp`}
+                  aria-label="Share shop on WhatsApp"
                   className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl bg-[#EFE9DF] text-[#1C1917] border border-[#DDD5C7]"
                 >
                   <Share2 className="h-4 w-4" />
@@ -358,6 +374,29 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
               </div>
             ) : (
               <form onSubmit={(e) => void handleConfirmOrder(e)} className="space-y-3">
+                {/* Pickup vs Delivery selector when both available */}
+                {canPickup && canDelivery && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['Pickup', 'Delivery'] as const).map((mode) => {
+                      const active = fulfilmentMode === mode;
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setFulfilmentMode(mode)}
+                          className={`min-h-[48px] rounded-xl text-sm font-bold border transition ${
+                            active
+                              ? 'bg-[#15803D] text-white border-[#15803D]'
+                              : 'bg-[#EFE9DF] text-[#1C1917] border-[#DDD5C7]'
+                          }`}
+                        >
+                          {mode}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
                 <div>
                   <label htmlFor="ord-qty" className="block text-sm font-semibold text-[#1F2937] mb-1">
                     Quantity
@@ -405,54 +444,67 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
                   />
                 </div>
 
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <label htmlFor="ord-address" className="block text-sm font-semibold text-[#1F2937]">
-                      Delivery Address
-                    </label>
-                    {locationShared && (
-                      <span className="text-xs font-bold text-[#15803D]">Location Shared</span>
-                    )}
+                {isPickup ? (
+                  <div className="rounded-2xl bg-[#ECFDF5] p-3 border border-[#BBF7D0] text-sm font-semibold text-[#15803D]">
+                    Pickup: Free - Collect from {pickupLabel}
                   </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="ord-address" className="block text-sm font-semibold text-[#1F2937]">
+                        Delivery Address
+                      </label>
+                      {locationShared && (
+                        <span className="text-xs font-bold text-[#15803D]">Location Shared</span>
+                      )}
+                    </div>
 
-                  <button
-                    type="button"
-                    onClick={handleShareLocation}
-                    disabled={locating}
-                    className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#EFE9DF] px-3 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9] disabled:opacity-60"
-                  >
-                    <MapPin className="h-4 w-4 text-[#15803D]" />
-                    <span>{locating ? 'Getting Location...' : 'Share Live Location'}</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={handleShareLocation}
+                      disabled={locating}
+                      className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#EFE9DF] px-3 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9] disabled:opacity-60"
+                    >
+                      <MapPin className="h-4 w-4 text-[#15803D]" />
+                      <span>{locating ? 'Getting Location...' : 'Share Live Location'}</span>
+                    </button>
 
-                  {locationError && (
-                    <p role="alert" className="text-xs font-semibold text-[#991B1B]">
-                      {locationError}
-                    </p>
-                  )}
+                    {locationError && (
+                      <p role="alert" className="text-xs font-semibold text-[#991B1B]">
+                        {locationError}
+                      </p>
+                    )}
 
-                  <textarea
-                    id="ord-address"
-                    rows={2}
-                    required
-                    value={buyerAddress}
-                    onChange={(e) => setBuyerAddress(e.target.value)}
-                    placeholder="Area, landmark, town (or tap Share My Location)"
-                    className="w-full rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 py-2.5 text-base text-[#1F2937]"
-                  />
-                </div>
+                    <textarea
+                      id="ord-address"
+                      rows={2}
+                      required
+                      value={buyerAddress}
+                      onChange={(e) => setBuyerAddress(e.target.value)}
+                      placeholder="Area, landmark, town (or tap Share Live Location)"
+                      className="w-full rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 py-2.5 text-base text-[#1F2937]"
+                    />
+                  </div>
+                )}
 
                 <div className="rounded-2xl bg-[#EFE9DF] px-4 py-3 space-y-1 text-sm">
                   <div className="flex items-center justify-between text-[#57534E]">
                     <span>Subtotal</span>
                     <span className="font-semibold text-[#1C1917]">{formatINR(modalSubtotal)}</span>
                   </div>
-                  <div className="flex items-center justify-between text-[#57534E]">
-                    <span>Delivery Fee</span>
-                    <span className="font-semibold text-[#1C1917]">
-                      {modalDeliveryFee === 0 ? 'Free' : formatINR(modalDeliveryFee)}
-                    </span>
-                  </div>
+                  {isPickup ? (
+                    <div className="flex items-center justify-between text-[#15803D]">
+                      <span>Pickup</span>
+                      <span className="font-bold">Free</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between text-[#57534E]">
+                      <span>Delivery</span>
+                      <span className="font-semibold text-[#1C1917]">
+                        {modalDeliveryFee === 0 ? 'Free' : formatINR(modalDeliveryFee)}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between border-t border-[#DDD5C7] pt-1.5">
                     <span className="font-bold text-[#1C1917]">Total</span>
                     <span className="text-lg font-extrabold text-[#15803D]">

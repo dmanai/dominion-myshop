@@ -2,14 +2,16 @@ import { useCallback, useEffect, useState } from 'react';
 import { MapPin, RefreshCw } from 'lucide-react';
 import { getOrdersByShopId, updateOrderStatusInSupabase } from '../lib/shopService';
 import { BUYER_ORDER_STATUSES, BuyerOrderStatus, DbOrderRecord } from '../types';
-import { formatINR } from '../utils/whatsapp';
+import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
 
 interface AdminOrdersTabProps {
   shopId: string | null;
+  shopName: string;
 }
 
 const STATUS_BADGE: Record<BuyerOrderStatus, string> = {
   Pending: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]',
+  'Pending-Callback': 'bg-[#FEF9C3] text-[#854D0E] border-[#FDE047]',
   Confirmed: 'bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]',
   Packed: 'bg-[#E0F2FE] text-[#075985] border-[#BAE6FD]',
   Shipped: 'bg-[#EDE9FE] text-[#5B21B6] border-[#DDD6FE]',
@@ -17,11 +19,19 @@ const STATUS_BADGE: Record<BuyerOrderStatus, string> = {
   Cancelled: 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]',
 };
 
-export function AdminOrdersTab({ shopId }: AdminOrdersTabProps) {
+function toIndianWaNumber(rawPhone: string): string {
+  const digits = rawPhone.replace(/\D/g, '');
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.length > 10) return digits;
+  return '';
+}
+
+export function AdminOrdersTab({ shopId, shopName }: AdminOrdersTabProps) {
   const [orders, setOrders] = useState<DbOrderRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [replyWarningId, setReplyWarningId] = useState<string | null>(null);
 
   const loadOrders = useCallback(async () => {
     if (!shopId) return;
@@ -54,6 +64,36 @@ export function AdminOrdersTab({ shopId }: AdminOrdersTabProps) {
     );
   };
 
+  const handleOneTapReply = async (
+    order: DbOrderRecord,
+    nextStatus: 'Confirmed' | 'Cancelled' | 'Pending-Callback'
+  ) => {
+    const waPhone = toIndianWaNumber(order.buyer_phone);
+    if (!waPhone) {
+      setReplyWarningId(order.id);
+      return;
+    }
+    setReplyWarningId(null);
+    await handleStatusChange(order.id, nextStatus);
+
+    const isPickup = /^pickup/i.test(order.buyer_address.trim());
+    const detailText = isPickup
+      ? order.buyer_address
+      : `Delivery to: ${order.buyer_address}`;
+
+    let msg = '';
+    if (nextStatus === 'Confirmed') {
+      msg = `Hello ${order.buyer_name}, your order ${order.order_code} from ${shopName} is CONFIRMED. Total ${formatINR(order.total)}. ${detailText}. Thank you!`;
+    } else if (nextStatus === 'Cancelled') {
+      msg = `Hello ${order.buyer_name}, sorry we can't take your order ${order.order_code} right now from ${shopName}. Please try later. Thank you!`;
+    } else {
+      msg = `Hello ${order.buyer_name}, we got your order ${order.order_code} from ${shopName}. We will call you back in a few minutes to confirm. Thank you!`;
+    }
+
+    const waUrl = buildWhatsAppUrl(waPhone, msg);
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+  };
+
   return (
     <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-3">
       <div className="flex items-center justify-between gap-2">
@@ -61,7 +101,7 @@ export function AdminOrdersTab({ shopId }: AdminOrdersTabProps) {
           <h2 className="text-base font-extrabold text-[#1F2937]">
             Buyer Orders ({orders.length})
           </h2>
-          <p className="text-xs text-[#57534E]">Newest first · updates Supabase instantly.</p>
+          <p className="text-xs text-[#57534E]">Newest first · one-tap WhatsApp reply.</p>
         </div>
         <button
           type="button"
@@ -90,23 +130,28 @@ export function AdminOrdersTab({ shopId }: AdminOrdersTabProps) {
       )}
 
       <div className="space-y-3">
-        {orders.map((order) => (
-          <article
-            key={order.id}
-            className="rounded-2xl bg-[#FAF7F2] p-3.5 border border-[#E6DFD3] space-y-2.5"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-sm font-extrabold text-[#1F2937]">{order.order_code}</p>
-                <p className="text-xs font-bold text-[#1F2937]">{order.buyer_name}</p>
-                <p className="text-xs text-[#57534E]">{order.buyer_phone}</p>
-                <p className="text-xs text-[#57534E] break-words">{order.buyer_address}</p>
-                {(() => {
-                  const mapMatch = order.buyer_address.match(
-                    /https?:\/\/(?:maps\.google\.com|www\.google\.com\/maps)\S+/i
-                  );
-                  if (!mapMatch) return null;
-                  return (
+        {orders.map((order) => {
+          const isPickup = /^pickup/i.test(order.buyer_address.trim());
+          const mapMatch = order.buyer_address.match(
+            /https?:\/\/(?:maps\.google\.com|www\.google\.com\/maps)\S+/i
+          );
+          return (
+            <article
+              key={order.id}
+              className="rounded-2xl bg-[#FAF7F2] p-3.5 border border-[#E6DFD3] space-y-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-extrabold text-[#1F2937]">{order.order_code}</p>
+                  <p className="text-xs font-bold text-[#1F2937]">{order.buyer_name}</p>
+                  <p className="text-xs text-[#57534E]">
+                    {order.buyer_phone || 'No customer phone'}
+                  </p>
+                  <p className="text-[11px] font-bold text-[#15803D]">
+                    Mode: {isPickup ? 'Pickup' : 'Delivery'}
+                  </p>
+                  <p className="text-xs text-[#57534E] break-words">{order.buyer_address}</p>
+                  {mapMatch && (
                     <a
                       href={mapMatch[0]}
                       target="_blank"
@@ -116,60 +161,95 @@ export function AdminOrdersTab({ shopId }: AdminOrdersTabProps) {
                       <MapPin className="h-3.5 w-3.5 shrink-0" />
                       <span>Open Buyer Location on Map</span>
                     </a>
-                  );
-                })()}
+                  )}
+                </div>
+                <span
+                  className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                    STATUS_BADGE[order.status] || STATUS_BADGE.Pending
+                  }`}
+                >
+                  {order.status}
+                </span>
               </div>
-              <span
-                className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
-                  STATUS_BADGE[order.status] || STATUS_BADGE.Pending
-                }`}
+
+              <ul className="rounded-xl bg-white p-2.5 border border-[#EFE9DF] space-y-1 text-xs text-[#1F2937]">
+                {order.items.map((item, idx) => (
+                  <li key={`${item.id}-${idx}`} className="flex justify-between gap-2">
+                    <span>
+                      {item.name} ({item.size}) × {item.qty}
+                    </span>
+                    <span className="font-bold">{formatINR(item.price * item.qty)}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-[#57534E]">
+                  {order.created_at
+                    ? new Date(order.created_at).toLocaleString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : ''}
+                </p>
+                <p className="text-base font-extrabold text-[#15803D]">{formatINR(order.total)}</p>
+              </div>
+
+              {/* One-Tap Owner Reply Buttons */}
+              <div className="space-y-1.5 pt-1">
+                <button
+                  type="button"
+                  disabled={updatingId === order.id}
+                  onClick={() => void handleOneTapReply(order, 'Confirmed')}
+                  className="inline-flex w-full min-h-[48px] items-center justify-center rounded-xl bg-[#15803D] px-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#166534] disabled:opacity-60"
+                >
+                  ✅ Order Confirmed
+                </button>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={updatingId === order.id}
+                    onClick={() => void handleOneTapReply(order, 'Cancelled')}
+                    className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#EFE9DF] px-2 text-xs font-bold text-[#991B1B] border border-[#FECACA] disabled:opacity-60"
+                  >
+                    ❌ Can&apos;t Take Order Now
+                  </button>
+                  <button
+                    type="button"
+                    disabled={updatingId === order.id}
+                    onClick={() => void handleOneTapReply(order, 'Pending-Callback')}
+                    className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#EFE9DF] px-2 text-xs font-bold text-[#1C1917] border border-[#DDD5C7] disabled:opacity-60"
+                  >
+                    📞 We Will Call Back
+                  </button>
+                </div>
+                {replyWarningId === order.id && (
+                  <p role="alert" className="text-xs font-bold text-[#991B1B]">
+                    No customer phone
+                  </p>
+                )}
+              </div>
+
+              <select
+                value={order.status}
+                disabled={updatingId === order.id}
+                onChange={(e) =>
+                  void handleStatusChange(order.id, e.target.value as BuyerOrderStatus)
+                }
+                aria-label={`Order status for ${order.order_code}`}
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base font-bold text-[#1F2937]"
               >
-                {order.status}
-              </span>
-            </div>
-
-            <ul className="rounded-xl bg-white p-2.5 border border-[#EFE9DF] space-y-1 text-xs text-[#1F2937]">
-              {order.items.map((item, idx) => (
-                <li key={`${item.id}-${idx}`} className="flex justify-between gap-2">
-                  <span>
-                    {item.name} ({item.size}) × {item.qty}
-                  </span>
-                  <span className="font-bold">{formatINR(item.price * item.qty)}</span>
-                </li>
-              ))}
-            </ul>
-
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs text-[#57534E]">
-                {order.created_at
-                  ? new Date(order.created_at).toLocaleString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })
-                  : ''}
-              </p>
-              <p className="text-base font-extrabold text-[#15803D]">{formatINR(order.total)}</p>
-            </div>
-
-            <select
-              value={order.status}
-              disabled={updatingId === order.id}
-              onChange={(e) =>
-                void handleStatusChange(order.id, e.target.value as BuyerOrderStatus)
-              }
-              aria-label={`Order status for ${order.order_code}`}
-              className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base font-bold text-[#1F2937]"
-            >
-              {BUYER_ORDER_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
-          </article>
-        ))}
+                {BUYER_ORDER_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </article>
+          );
+        })}
       </div>
     </section>
   );

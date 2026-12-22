@@ -11,13 +11,12 @@ interface ShareShopButtonsProps {
 }
 
 export function ShareShopButtons({
-  shopName,
   shopSlug,
   showLinkText = false,
 }: ShareShopButtonsProps) {
   const [copied, setCopied] = useState(false);
   const shopUrl = buildDynamicShopUrl(shopSlug);
-  const shareText = `Check my shop ${shopName} ${shopUrl}`;
+  const shareText = `Check my shop: ${shopUrl}`;
   const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
 
   const handleCopy = async () => {
@@ -82,7 +81,7 @@ export function ShareShopButtons({
           className="inline-flex w-full min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#166534]"
         >
           <Share2 className="h-4 w-4 shrink-0" />
-          <span>Share on WhatsApp</span>
+          <span>Share Your Shop on WhatsApp</span>
         </a>
       ) : (
         <div className="grid grid-cols-2 gap-2">

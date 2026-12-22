@@ -713,9 +713,60 @@ export function AdminPanel({
             </div>
           </section>
 
-          {/* Delivery Settings */}
+          {/* Delivery & Fulfilment Settings */}
           <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-3">
-            <h2 className="text-base font-extrabold text-[#1F2937]">Delivery Settings</h2>
+            <h2 className="text-base font-extrabold text-[#1F2937]">Fulfilment & Delivery Settings</h2>
+
+            <div>
+              <span className="block text-xs font-semibold text-[#57534E] mb-1.5">
+                Fulfilment Mode
+              </span>
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { label: 'Pickup Only', pickup: true, delivery: false },
+                  { label: 'Delivery Only', pickup: false, delivery: true },
+                  { label: 'Both', pickup: true, delivery: true },
+                ].map((opt) => {
+                  const active =
+                    draft.pickup_available === opt.pickup &&
+                    draft.delivery_available === opt.delivery;
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          pickup_available: opt.pickup,
+                          delivery_available: opt.delivery,
+                        }))
+                      }
+                      className={`min-h-[48px] rounded-xl px-2 text-xs font-bold border transition ${
+                        active
+                          ? 'bg-[#15803D] text-white border-[#15803D]'
+                          : 'bg-[#EFE9DF] text-[#1C1917] border-[#DDD5C7]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="adm-pickup-addr" className="block text-sm font-semibold text-[#1F2937] mb-1">
+                Pickup Address
+              </label>
+              <input
+                id="adm-pickup-addr"
+                type="text"
+                value={draft.pickup_address}
+                onChange={(e) => updateField('pickup_address', e.target.value)}
+                placeholder="e.g. Main Market Road, Shop #4"
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
+              />
+            </div>
 
             <div className="grid grid-cols-2 gap-2.5">
               <div>
@@ -777,42 +828,6 @@ export function AdminPanel({
                 placeholder="e.g. 30-45 mins / Same day"
                 className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
               />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <span className="block text-xs font-semibold text-[#57534E] mb-1">
-                  Pickup Available
-                </span>
-                <button
-                  type="button"
-                  onClick={() => updateField('pickup_available', !draft.pickup_available)}
-                  className={`inline-flex w-full min-h-[48px] items-center justify-center rounded-xl text-sm font-bold border transition ${
-                    draft.pickup_available
-                      ? 'bg-[#15803D] text-white border-[#15803D]'
-                      : 'bg-[#EFE9DF] text-[#1C1917] border-[#DDD5C7]'
-                  }`}
-                >
-                  {draft.pickup_available ? 'Yes' : 'No'}
-                </button>
-              </div>
-
-              <div>
-                <span className="block text-xs font-semibold text-[#57534E] mb-1">
-                  Delivery Available
-                </span>
-                <button
-                  type="button"
-                  onClick={() => updateField('delivery_available', !draft.delivery_available)}
-                  className={`inline-flex w-full min-h-[48px] items-center justify-center rounded-xl text-sm font-bold border transition ${
-                    draft.delivery_available
-                      ? 'bg-[#15803D] text-white border-[#15803D]'
-                      : 'bg-[#EFE9DF] text-[#1C1917] border-[#DDD5C7]'
-                  }`}
-                >
-                  {draft.delivery_available ? 'Yes' : 'No'}
-                </button>
-              </div>
             </div>
           </section>
 
@@ -1069,7 +1084,9 @@ export function AdminPanel({
         </>
       )}
 
-      {adminTab === 'orders' && <AdminOrdersTab shopId={shopId} />}
+      {adminTab === 'orders' && (
+        <AdminOrdersTab shopId={shopId} shopName={draft.shop_name || config.shop_name} />
+      )}
 
       {adminTab === 'slip' && (
         <OrderSlip

@@ -129,6 +129,7 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
         typeof shopRow.pickup_available === 'boolean' ? shopRow.pickup_available : true,
       delivery_available:
         typeof shopRow.delivery_available === 'boolean' ? shopRow.delivery_available : true,
+      pickup_address: asString(shopRow.pickup_address),
       map_lat:
         typeof shopRow.map_lat === 'number' && Number.isFinite(shopRow.map_lat)
           ? shopRow.map_lat
@@ -234,6 +235,7 @@ export async function saveShopToSupabase(
     delivery_time: toNullable(config.delivery_time),
     pickup_available: Boolean(config.pickup_available),
     delivery_available: Boolean(config.delivery_available),
+    pickup_address: toNullable(config.pickup_address),
     map_lat: config.map_lat,
     map_lng: config.map_lng,
     map_address: toNullable(config.map_address),

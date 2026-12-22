@@ -33,6 +33,7 @@ export interface ShopConfig {
   delivery_time: string;
   pickup_available: boolean;
   delivery_available: boolean;
+  pickup_address: string;
   map_lat: number | null;
   map_lng: number | null;
   map_address: string;
@@ -76,6 +77,7 @@ export const ORDER_STATUSES: OrderStatus[] = [
 
 export type BuyerOrderStatus =
   | 'Pending'
+  | 'Pending-Callback'
   | 'Confirmed'
   | 'Packed'
   | 'Shipped'
@@ -84,6 +86,7 @@ export type BuyerOrderStatus =
 
 export const BUYER_ORDER_STATUSES: BuyerOrderStatus[] = [
   'Pending',
+  'Pending-Callback',
   'Confirmed',
   'Packed',
   'Shipped',

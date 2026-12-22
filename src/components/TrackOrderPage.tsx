@@ -11,6 +11,7 @@ interface TrackOrderPageProps {
 
 const STATUS_BADGE: Record<BuyerOrderStatus, string> = {
   Pending: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]',
+  'Pending-Callback': 'bg-[#FEF9C3] text-[#854D0E] border-[#FDE047]',
   Confirmed: 'bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]',
   Packed: 'bg-[#E0F2FE] text-[#075985] border-[#BAE6FD]',
   Shipped: 'bg-[#EDE9FE] text-[#5B21B6] border-[#DDD6FE]',
@@ -112,6 +113,10 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
                   <p className="text-base font-extrabold text-[#1F2937]">{order.order_code}</p>
                   <p className="text-xs font-bold text-[#15803D]">
                     {order.shop_name || (order.shop_slug ? order.shop_slug : 'Shop')}
+                  </p>
+                  <p className="text-[11px] font-semibold text-[#57534E]">
+                    Mode:{' '}
+                    {/^pickup/i.test(order.buyer_address.trim()) ? 'Pickup' : 'Delivery'}
                   </p>
                 </div>
                 <span

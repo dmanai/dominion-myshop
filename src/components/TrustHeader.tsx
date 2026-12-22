@@ -13,7 +13,7 @@ interface TrustHeaderProps {
 export function TrustHeader({ config, shopSlug, onAdminClick }: TrustHeaderProps) {
   const chatUrl = buildWhatsAppUrl(
     config.whatsapp_number,
-    `Hello ${config.shop_name}! I saw your shop page and would like to enquire.`
+    `Hello ${config.shop_name}! I have a question about your shop.`
   );
 
   return (
@@ -121,9 +121,6 @@ export function TrustHeader({ config, shopSlug, onAdminClick }: TrustHeaderProps
           <span>Chat on WhatsApp</span>
         </a>
         <ShareShopButtons shopName={config.shop_name} shopSlug={shopSlug} />
-        <p className="text-center text-xs text-[#57534E]">
-          No app download. No login. No cart. Order directly on WhatsApp.
-        </p>
       </div>
     </header>
   );

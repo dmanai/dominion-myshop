@@ -24,6 +24,7 @@ export const CONFIG: ShopConfig = {
   delivery_time: '',
   pickup_available: true,
   delivery_available: true,
+  pickup_address: '',
   map_lat: null,
   map_lng: null,
   map_address: '',

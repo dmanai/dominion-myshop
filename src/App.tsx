@@ -235,7 +235,7 @@ export function App() {
                 Dominion WhatsApp Shop
               </h1>
               <p className="mt-1.5 text-sm text-[#57534E]">
-                Simple WhatsApp-first mini shops for small businesses. No cart, no app download, instant orders.
+                Simple WhatsApp-first mini shops for small businesses.
               </p>
             </div>
 
@@ -357,7 +357,7 @@ export function App() {
 
   const footerChatUrl = buildWhatsAppUrl(
     config.whatsapp_number,
-    `Hello ${config.shop_name}! I would like to place an order.`
+    `Hello ${config.shop_name}! I have a question about your shop.`
   );
 
   // Customer storefront at /shop/:slug — ONLY Shop from Supabase
