@@ -3,19 +3,22 @@ import { Download, RefreshCw, Sparkles } from 'lucide-react';
 import { PLAN_LIMITS, ShopConfig } from '../types';
 import { downloadDataUrl, drawRoundedRect, loadImageSafe, wrapTextLines } from '../utils/canvasDraw';
 import { formatINR } from '../utils/whatsapp';
+import { ShareToCustomerModal } from './ShareToCustomerModal';
 
 interface StatusCardProps {
   config: ShopConfig;
+  shopId?: string | null;
   shopSlug?: string;
 }
 
-export function StatusCard({ config, shopSlug = '' }: StatusCardProps) {
+export function StatusCard({ config, shopId = null, shopSlug = '' }: StatusCardProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [offerText, setOfferText] = useState(config.top_offer);
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [rendering, setRendering] = useState(false);
   const [renderError, setRenderError] = useState('');
   const [statusToast, setStatusToast] = useState('');
+  const [shareCustomerOpen, setShareCustomerOpen] = useState(false);
 
   useEffect(() => {
     setOfferText(config.top_offer);
@@ -366,6 +369,14 @@ export function StatusCard({ config, shopSlug = '' }: StatusCardProps) {
           <span>📱 Share to WhatsApp Status</span>
         </button>
 
+        <button
+          type="button"
+          onClick={() => setShareCustomerOpen(true)}
+          className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#EFE9DF] px-4 py-3 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
+        >
+          <span>👥 Share to Customer</span>
+        </button>
+
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -388,6 +399,15 @@ export function StatusCard({ config, shopSlug = '' }: StatusCardProps) {
           </button>
         </div>
       </div>
+
+      {shareCustomerOpen && (
+        <ShareToCustomerModal
+          shopId={shopId}
+          shopSlug={shopSlug}
+          shopName={config.shop_name}
+          onClose={() => setShareCustomerOpen(false)}
+        />
+      )}
     </section>
   );
 }

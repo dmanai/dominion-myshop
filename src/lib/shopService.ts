@@ -7,6 +7,7 @@ import {
   ShopConfig,
   ShopItem,
 } from '../types';
+import { OfferType } from '../utils/pricing';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 export interface LoadedShopResult {
@@ -35,13 +36,20 @@ function asString(value: unknown, fallback = ''): string {
 }
 
 function mapProductRow(row: Record<string, unknown>, index: number): ShopItem {
-  const stockNum = typeof row.stock === 'number' ? row.stock : undefined;
-  const inStock =
-    typeof row.in_stock === 'boolean'
-      ? row.in_stock
-      : stockNum !== undefined
-      ? stockNum > 0
-      : true;
+  const hasStockQty =
+    row.stock_qty !== undefined && row.stock_qty !== null && row.stock_qty !== '';
+  const stockQty = hasStockQty
+    ? Math.max(0, Number(row.stock_qty) || 0)
+    : typeof row.stock === 'number'
+    ? Math.max(0, row.stock)
+    : 0;
+  const trackStock = typeof row.track_stock === 'boolean' ? row.track_stock : true;
+  const inStockBase = typeof row.in_stock === 'boolean' ? row.in_stock : true;
+  const inStock = hasStockQty && trackStock ? stockQty > 0 && inStockBase : inStockBase;
+  const rawOfferType = asString(row.offer_type, 'none').toLowerCase();
+  const offerType: OfferType =
+    rawOfferType === 'flat' || rawOfferType === 'percent' ? rawOfferType : 'none';
+  const offerValue = Math.max(0, Number(row.offer_value) || 0);
 
   return {
     id: asString(row.id, `prod-${index}`),
@@ -50,6 +58,10 @@ function mapProductRow(row: Record<string, unknown>, index: number): ShopItem {
     price: Number(row.price) || 0,
     photo: asString(row.photo) || asString(row.image_url, ''),
     in_stock: inStock,
+    stock_qty: stockQty,
+    track_stock: trackStock,
+    offer_type: offerType,
+    offer_value: offerValue,
   };
 }
 
@@ -144,6 +156,8 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
           : null,
       map_address: asString(shopRow.map_address),
       custom_subdomain: asString(shopRow.custom_subdomain),
+      donate_qr_url: asString(shopRow.donate_qr_url),
+      donate_upi: asString(shopRow.donate_upi),
       plan: dbPlan,
       product_limit: enforcedLimit,
       items,
@@ -239,6 +253,8 @@ export async function saveShopToSupabase(
     map_lat: config.map_lat,
     map_lng: config.map_lng,
     map_address: toNullable(config.map_address),
+    donate_qr_url: toNullable(config.donate_qr_url),
+    donate_upi: toNullable(config.donate_upi),
   };
 
   if (newPassword && newPassword.trim().length > 0) {
@@ -286,20 +302,28 @@ export async function saveShopToSupabase(
   }
 
   if (allowedItems.length > 0) {
-    const buildRows = (useUnitCol: boolean) =>
+    const buildRows = (useUnitCol: boolean, includeExtras: boolean) =>
       allowedItems.map((item, index) => {
+        const stockQty = Math.max(0, Number(item.stock_qty) || 0);
+        const trackStock = item.track_stock !== false;
         const base: Record<string, unknown> = {
           shop_id: shopId,
           name: item.name,
           price: item.price,
           photo: toNullable(item.photo),
-          in_stock: item.in_stock,
+          in_stock: trackStock ? stockQty > 0 && item.in_stock : item.in_stock,
           sort_order: index,
         };
         if (useUnitCol) {
           base.unit = item.size;
         } else {
           base.size = item.size;
+        }
+        if (includeExtras) {
+          base.stock_qty = stockQty;
+          base.track_stock = trackStock;
+          base.offer_type = item.offer_type || 'none';
+          base.offer_value = Math.max(0, Number(item.offer_value) || 0);
         }
         // Only send id if it is a real UUID from Supabase; otherwise let Supabase generate one
         if (isValidUuid(item.id)) {
@@ -308,19 +332,37 @@ export async function saveShopToSupabase(
         return base;
       });
 
-    const { error: insertError } = await supabase.from('products').insert(buildRows(true));
-    if (insertError) {
-      // Fallback if the table uses `size` instead of `unit`
-      if (/Could not find the 'unit' column/i.test(insertError.message)) {
-        const { error: fallbackError } = await supabase.from('products').insert(buildRows(false));
-        if (fallbackError) {
-          console.error('[Supabase] Error inserting products:', fallbackError);
-          return { error: fallbackError.message };
-        }
-      } else {
-        console.error('[Supabase] Error inserting products:', insertError);
-        return { error: insertError.message };
+    let useUnitCol = true;
+    let includeExtras = true;
+    let insertError: { message: string } | null = null;
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const res = await supabase.from('products').insert(buildRows(useUnitCol, includeExtras));
+      if (!res.error) {
+        insertError = null;
+        break;
       }
+      if (/Could not find the 'unit' column/i.test(res.error.message) && useUnitCol) {
+        useUnitCol = false;
+        continue;
+      }
+      if (
+        /Could not find the '(stock_qty|track_stock|offer_type|offer_value)' column/i.test(
+          res.error.message
+        ) &&
+        includeExtras
+      ) {
+        console.warn('[Supabase] Optional stock/offer columns missing; retrying base insert.');
+        includeExtras = false;
+        continue;
+      }
+      insertError = res.error;
+      break;
+    }
+
+    if (insertError) {
+      console.error('[Supabase] Error inserting products:', insertError);
+      return { error: insertError.message };
     }
   }
 
@@ -657,4 +699,36 @@ export async function saveCustomerNote(
     return { error: error.message };
   }
   return { error: null };
+}
+
+/**
+ * Reduces stock_qty LIVE in Supabase when owner taps Order Confirmed.
+ * If stock hits 0, auto-marks product out of stock (in_stock = false).
+ */
+export async function reduceStockForOrder(items: OrderItemSummary[]): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  for (const item of items) {
+    if (!item.id || !isValidUuid(item.id)) continue;
+    const { data, error } = await supabase
+      .from('products')
+      .select('id, stock_qty, track_stock')
+      .eq('id', item.id)
+      .maybeSingle<{ id: string; stock_qty?: number | null; track_stock?: boolean | null }>();
+
+    if (error || !data) continue;
+    if (data.track_stock === false) continue;
+    if (data.stock_qty === undefined || data.stock_qty === null) continue;
+
+    const currentQty = Math.max(0, Number(data.stock_qty) || 0);
+    const orderedQty = Math.max(1, Number(item.qty) || 1);
+    const nextQty = Math.max(0, currentQty - orderedQty);
+
+    await supabase
+      .from('products')
+      .update({
+        stock_qty: nextQty,
+        in_stock: nextQty > 0,
+      })
+      .eq('id', item.id);
+  }
 }

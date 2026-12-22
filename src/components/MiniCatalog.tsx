@@ -11,6 +11,7 @@ import {
 import { createOrderInSupabase } from '../lib/shopService';
 import { PLAN_LIMITS, ShopConfig, ShopItem } from '../types';
 import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
+import { computeDiscountedPrice } from '../utils/pricing';
 import { SafeImage } from './SafeImage';
 import { buildPublicShopUrl } from './ShareShopButtons';
 
@@ -133,7 +134,12 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
     }
 
     const safeQty = Math.max(1, qty);
-    const subtotal = orderingItem.price * safeQty;
+    const pricing = computeDiscountedPrice(
+      orderingItem.price,
+      orderingItem.offer_type,
+      orderingItem.offer_value
+    );
+    const subtotal = pricing.finalPrice * safeQty;
     const deliveryFee = computeDeliveryFee(subtotal);
     const total = subtotal + deliveryFee;
 
@@ -153,7 +159,7 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
           id: orderingItem.id,
           name: orderingItem.name,
           size: orderingItem.size,
-          price: orderingItem.price,
+          price: pricing.finalPrice,
           qty: safeQty,
         },
       ],
@@ -189,7 +195,14 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
     window.open(waUrl, '_blank', 'noopener,noreferrer');
   };
 
-  const modalSubtotal = orderingItem ? orderingItem.price * Math.max(1, qty) : 0;
+  const modalPricing = orderingItem
+    ? computeDiscountedPrice(
+        orderingItem.price,
+        orderingItem.offer_type,
+        orderingItem.offer_value
+      )
+    : null;
+  const modalSubtotal = modalPricing ? modalPricing.finalPrice * Math.max(1, qty) : 0;
   const modalDeliveryFee = computeDeliveryFee(modalSubtotal);
   const modalTotal = modalSubtotal + modalDeliveryFee;
   const pickupLabel = config.pickup_address || config.map_address || config.town || 'Shop';
@@ -221,7 +234,12 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 items-stretch">
           {visibleItems.map((item) => {
-            const isOutOfStock = !item.in_stock;
+            const trackStock = item.track_stock !== false;
+            const stockQty = Math.max(0, Number(item.stock_qty) || 0);
+            const hasExplicitStock = item.stock_qty !== undefined && item.stock_qty !== null;
+            const isOutOfStock = !item.in_stock || (trackStock && hasExplicitStock && stockQty <= 0);
+            const isLowStock = !isOutOfStock && trackStock && hasExplicitStock && stockQty <= 3;
+            const pricing = computeDiscountedPrice(item.price, item.offer_type, item.offer_value);
             const shareUrl = buildItemShareUrl(shopSlug);
 
             return (
@@ -235,33 +253,66 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
                   <SafeImage src={item.photo} alt={item.name} kind="product" />
                   <span
                     className={`absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold shadow-sm border ${
-                      item.in_stock
-                        ? 'bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]'
-                        : 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
+                      isOutOfStock
+                        ? 'bg-[#F3F4F6] text-[#4B5563] border-[#D1D5DB]'
+                        : isLowStock
+                        ? 'bg-[#FFF7ED] text-[#C2410C] border-[#FDBA74]'
+                        : 'bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]'
                     }`}
                   >
-                    {item.in_stock ? (
-                      <CheckCircle2 className="h-3 w-3 shrink-0" />
-                    ) : (
+                    {isOutOfStock ? (
                       <PackageX className="h-3 w-3 shrink-0" />
+                    ) : (
+                      <CheckCircle2 className="h-3 w-3 shrink-0" />
                     )}
-                    <span>{item.in_stock ? 'In Stock' : 'Out of Stock'}</span>
+                    <span>
+                      {isOutOfStock
+                        ? 'Out of Stock'
+                        : isLowStock
+                        ? `Only ${stockQty} left!`
+                        : hasExplicitStock && trackStock
+                        ? `Stock: ${stockQty} left`
+                        : 'In Stock'}
+                    </span>
                   </span>
+
+                  {pricing.hasOffer && !isOutOfStock && (
+                    <span className="absolute right-1.5 bottom-1.5 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-extrabold text-[#92400E] border border-[#FDE68A] shadow-sm">
+                      {pricing.badgeLabel}
+                    </span>
+                  )}
                 </div>
 
                 <div className="mt-2.5 flex flex-1 flex-col">
                   <h3 className="text-sm font-bold leading-snug text-[#1F2937] line-clamp-2">
                     {item.name}
                   </h3>
-                  <p className="mt-1.5 text-base font-extrabold text-[#15803D]">
-                    {formatINR(item.price)}
-                    {item.size ? (
-                      <span className="text-xs font-semibold text-[#57534E]"> / {item.size}</span>
-                    ) : null}
-                  </p>
+                  {pricing.hasOffer ? (
+                    <div className="mt-1.5 space-y-0.5">
+                      <p className="text-base font-extrabold text-[#15803D]">
+                        <span className="mr-1.5 text-xs font-semibold text-[#78716C] line-through">
+                          {formatINR(pricing.originalPrice)}
+                        </span>
+                        {formatINR(pricing.finalPrice)}
+                        {item.size ? (
+                          <span className="text-xs font-semibold text-[#57534E]"> / {item.size}</span>
+                        ) : null}
+                      </p>
+                      <p className="text-[11px] font-bold text-[#15803D]">
+                        You Save {formatINR(pricing.savings)}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="mt-1.5 text-base font-extrabold text-[#15803D]">
+                      {formatINR(item.price)}
+                      {item.size ? (
+                        <span className="text-xs font-semibold text-[#57534E]"> / {item.size}</span>
+                      ) : null}
+                    </p>
+                  )}
 
                   <div className="mt-auto pt-2.5 flex gap-1.5">
-                    {item.in_stock ? (
+                    {!isOutOfStock ? (
                       <button
                         type="button"
                         onClick={() => openOrderForm(item)}
@@ -314,7 +365,8 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
                   {placedOrderCode ? 'Order Placed!' : 'Quick Order'}
                 </h3>
                 <p className="text-xs font-medium text-[#57534E] truncate">
-                  {orderingItem.name} · {orderingItem.size} · {formatINR(orderingItem.price)}
+                  {orderingItem.name} · {orderingItem.size} ·{' '}
+                  {formatINR(modalPricing ? modalPricing.finalPrice : orderingItem.price)}
                 </p>
               </div>
               <div className="flex items-center gap-1.5">

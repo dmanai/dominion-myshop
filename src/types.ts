@@ -5,6 +5,10 @@ export interface ShopItem {
   price: number;
   photo: string;
   in_stock: boolean;
+  stock_qty?: number;
+  track_stock?: boolean;
+  offer_type?: 'none' | 'flat' | 'percent';
+  offer_value?: number;
 }
 
 export type PlanTier = 'Free' | 'Premium' | 'Gold';
@@ -38,6 +42,8 @@ export interface ShopConfig {
   map_lng: number | null;
   map_address: string;
   custom_subdomain: string;
+  donate_qr_url: string;
+  donate_upi: string;
   plan: PlanTier;
   product_limit: number;
   items: ShopItem[];

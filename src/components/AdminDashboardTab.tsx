@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Award, MessageCircle, RefreshCw } from 'lucide-react';
 import { getOrdersByShopId } from '../lib/shopService';
-import { DbOrderRecord } from '../types';
+import { DbOrderRecord, ShopItem } from '../types';
 import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
+import { DonateCard } from './DonateCard';
 
 interface AdminDashboardTabProps {
   shopId: string | null;
   shopName: string;
   shopLocation?: string;
+  products?: ShopItem[];
+  onRestockClick?: () => void;
+  donateQrUrl?: string;
+  donateUpi?: string;
 }
 
 type Period = 'today' | 'week' | 'month' | 'year';
@@ -52,6 +57,10 @@ export function AdminDashboardTab({
   shopId,
   shopName,
   shopLocation = '',
+  products = [],
+  onRestockClick,
+  donateQrUrl = '',
+  donateUpi = '',
 }: AdminDashboardTabProps) {
   const [period, setPeriod] = useState<Period>('month');
   const [orders, setOrders] = useState<DbOrderRecord[]>([]);
@@ -249,8 +258,41 @@ export function AdminDashboardTab({
     window.setTimeout(() => setMetaToast(''), 4000);
   };
 
+  const lowStockItems = useMemo(
+    () =>
+      products.filter((p) => {
+        if (p.track_stock === false) return false;
+        const qty = Number(p.stock_qty) || 0;
+        return qty <= 3;
+      }),
+    [products]
+  );
+
   return (
     <div className="space-y-4">
+      {lowStockItems.length > 0 && (
+        <section className="rounded-3xl bg-[#FEF3C7] p-4 border border-[#FDE68A] space-y-2">
+          {lowStockItems.map((p) => (
+            <div
+              key={p.id}
+              className="flex items-center justify-between gap-2 text-xs font-bold text-[#92400E]"
+            >
+              <span>
+                ⚠️ Stock need refill: {p.name} - Only {Math.max(0, Number(p.stock_qty) || 0)} left
+              </span>
+              {onRestockClick && (
+                <button
+                  type="button"
+                  onClick={onRestockClick}
+                  className="min-h-[36px] shrink-0 rounded-xl bg-white px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7]"
+                >
+                  Restock
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
       <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -463,6 +505,8 @@ export function AdminDashboardTab({
           </div>
         )}
       </section>
+
+      <DonateCard qrUrl={donateQrUrl} upiId={donateUpi} />
     </div>
   );
 }

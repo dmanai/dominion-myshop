@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { MapPin, RefreshCw } from 'lucide-react';
-import { getOrdersByShopId, updateOrderStatusInSupabase } from '../lib/shopService';
+import {
+  getOrdersByShopId,
+  reduceStockForOrder,
+  updateOrderStatusInSupabase,
+} from '../lib/shopService';
 import { BUYER_ORDER_STATUSES, BuyerOrderStatus, DbOrderRecord } from '../types';
 import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
 
@@ -106,6 +110,11 @@ export function AdminOrdersTab({
     }
     setReplyWarningId(null);
     await handleStatusChange(order.id, nextStatus);
+
+    // Only Confirmed reduces stock LIVE in Supabase
+    if (nextStatus === 'Confirmed') {
+      await reduceStockForOrder(order.items);
+    }
 
     const isPickup = /^pickup/i.test(order.buyer_address.trim());
     const detailText = isPickup

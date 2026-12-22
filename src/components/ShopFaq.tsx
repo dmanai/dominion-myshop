@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, MapPin, Phone } from 'lucide-react';
+import { MapPin, Minus, Phone, Plus } from 'lucide-react';
 import { ShopConfig } from '../types';
 import { sanitizePhoneDigits } from '../utils/whatsapp';
 
@@ -155,20 +155,24 @@ export function ShopFaq({ config, onTrackClick }: ShopFaqProps) {
                 type="button"
                 aria-expanded={isOpen}
                 onClick={() => setOpenId(isOpen ? null : item.id)}
-                className="flex w-full min-h-[48px] items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm font-bold text-[#1F2937]"
+                className="flex w-full min-h-[48px] items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm font-bold text-[#1F2937] transition"
               >
                 <span>{item.q}</span>
-                <ChevronDown
-                  className={`h-4 w-4 shrink-0 text-[#15803D] transition-transform ${
-                    isOpen ? 'rotate-180' : ''
-                  }`}
-                />
+                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EFE9DF] text-[#15803D] border border-[#DDD5C7]">
+                  {isOpen ? <Minus className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                </span>
               </button>
-              {isOpen && (
-                <div className="px-3.5 pb-3.5 text-xs leading-relaxed text-[#57534E]">
-                  {item.content}
+              <div
+                className={`grid transition-all duration-200 ease-in-out ${
+                  isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <div className="px-3.5 pb-3.5 text-xs leading-relaxed text-[#57534E]">
+                    {item.content}
+                  </div>
                 </div>
-              )}
+              </div>
             </div>
           );
         })}

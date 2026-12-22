@@ -40,6 +40,7 @@ import {
 } from '../utils/imageRule';
 import { buildWhatsAppUrl, sanitizePhoneDigits } from '../utils/whatsapp';
 import { UNIT_OPTIONS, formatUnitValue, parseUnitValue } from '../utils/unitParser';
+import { OfferType, computeDiscountedPrice } from '../utils/pricing';
 import { SiteFooter } from './SiteFooter';
 import { OrderSlip } from './OrderSlip';
 import { StatusCard } from './StatusCard';
@@ -241,6 +242,14 @@ export function AdminPanel({
       },
       { enableHighAccuracy: true, timeout: 10000 }
     );
+  };
+
+  const handleDonateQrUpload = async (file: File | undefined) => {
+    if (!file) return;
+    const result = await processImageUpload(file);
+    if (result.ok && result.dataUrl) {
+      updateField('donate_qr_url', result.dataUrl);
+    }
   };
 
   const handleSave = async () => {
@@ -506,6 +515,10 @@ export function AdminPanel({
           shopId={shopId}
           shopName={draft.shop_name || config.shop_name}
           shopLocation={draft.town || config.town}
+          products={visibleItems}
+          onRestockClick={() => setAdminTab('manage')}
+          donateQrUrl={draft.donate_qr_url}
+          donateUpi={draft.donate_upi}
         />
       )}
 
@@ -846,6 +859,52 @@ export function AdminPanel({
             </div>
           </section>
 
+          {/* Developer Donate Settings */}
+          <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-3">
+            <div>
+              <h2 className="text-base font-extrabold text-[#1F2937]">Developer Donate</h2>
+              <p className="text-xs text-[#57534E]">
+                Configure QR & UPI shown on the Donate to Developer card.
+              </p>
+            </div>
+
+            <div className="flex items-start gap-2.5">
+              <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-[#ECFDF5] border border-[#DDD5C7]">
+                <SafeImage src={draft.donate_qr_url} alt="Donate QR" kind="product" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-2">
+                <label className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#EFE9DF] px-3 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]">
+                  <Upload className="h-4 w-4 shrink-0" />
+                  <span>Upload QR Image</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(e) => {
+                      void handleDonateQrUpload(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                <p className="text-[11px] font-medium text-[#57534E]">{IMAGE_HELPER_TEXT}</p>
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="adm-donate-upi" className="block text-sm font-semibold text-[#1F2937] mb-1">
+                Donate UPI ID
+              </label>
+              <input
+                id="adm-donate-upi"
+                type="text"
+                value={draft.donate_upi}
+                onChange={(e) => updateField('donate_upi', e.target.value)}
+                placeholder="name@upi"
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
+              />
+            </div>
+          </section>
+
           {/* Products CRUD */}
           <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3]">
             <div className="flex items-center justify-between gap-2 mb-3">
@@ -981,6 +1040,119 @@ export function AdminPanel({
                         </select>
                       </div>
                     </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-[#57534E] mb-1">
+                          Total Stock Available
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={item.stock_qty ?? 0}
+                          onChange={(e) => {
+                            const nextStock = Math.max(0, parseInt(e.target.value, 10) || 0);
+                            updateProduct(idx, {
+                              stock_qty: nextStock,
+                              track_stock: true,
+                              in_stock: nextStock > 0,
+                            });
+                          }}
+                          className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base text-[#1F2937]"
+                        />
+                      </div>
+                      <div className="flex items-end">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateProduct(idx, { track_stock: item.track_stock === false })
+                          }
+                          className={`inline-flex w-full min-h-[48px] items-center justify-center rounded-xl px-2 text-xs font-bold border ${
+                            item.track_stock !== false
+                              ? 'bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]'
+                              : 'bg-[#EFE9DF] text-[#57534E] border-[#DDD5C7]'
+                          }`}
+                        >
+                          {item.track_stock !== false ? 'Stock Tracked' : 'Unlimited'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Offer / Coupon per item */}
+                    {(() => {
+                      const offerType: OfferType = item.offer_type || 'none';
+                      const offerVal = Number(item.offer_value) || 0;
+                      const preview = computeDiscountedPrice(item.price, offerType, offerVal);
+                      const invalidPercent =
+                        offerType === 'percent' && (offerVal < 1 || offerVal > 90);
+                      const invalidFlat =
+                        offerType === 'flat' && (offerVal <= 0 || offerVal >= item.price);
+                      return (
+                        <div className="rounded-xl bg-white p-2.5 border border-[#E6DFD3] space-y-2">
+                          <span className="block text-xs font-bold text-[#57534E]">
+                            Item Offer / Discount
+                          </span>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {(
+                              [
+                                { id: 'none', label: 'No Offer' },
+                                { id: 'flat', label: '₹ Off' },
+                                { id: 'percent', label: '% Off' },
+                              ] as const
+                            ).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() =>
+                                  updateProduct(idx, {
+                                    offer_type: opt.id,
+                                    offer_value: opt.id === 'none' ? 0 : item.offer_value || 10,
+                                  })
+                                }
+                                className={`min-h-[40px] rounded-lg px-2 text-xs font-bold border ${
+                                  offerType === opt.id
+                                    ? 'bg-[#15803D] text-white border-[#15803D]'
+                                    : 'bg-[#EFE9DF] text-[#1C1917] border-[#DDD5C7]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                          {offerType !== 'none' && (
+                            <div className="space-y-1">
+                              <input
+                                type="number"
+                                min={1}
+                                value={offerVal}
+                                onChange={(e) =>
+                                  updateProduct(idx, {
+                                    offer_value: Math.max(0, Number(e.target.value) || 0),
+                                  })
+                                }
+                                placeholder={offerType === 'percent' ? '1 - 90' : 'Amount ₹'}
+                                className="w-full min-h-[44px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3 text-base text-[#1F2937]"
+                              />
+                              {invalidPercent && (
+                                <p className="text-[11px] font-bold text-[#991B1B]">
+                                  Percent must be between 1 and 90.
+                                </p>
+                              )}
+                              {invalidFlat && (
+                                <p className="text-[11px] font-bold text-[#991B1B]">
+                                  ₹ Off must be less than Price (₹{item.price}).
+                                </p>
+                              )}
+                              {!invalidPercent && !invalidFlat && (
+                                <p className="text-xs font-bold text-[#15803D]">
+                                  Buyer pays ₹{preview.finalPrice}
+                                  {preview.savings > 0 ? ` (Saves ₹${preview.savings})` : ''}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div>
@@ -1130,7 +1302,9 @@ export function AdminPanel({
         />
       )}
 
-      {adminTab === 'status' && <StatusCard config={config} shopSlug={shopSlug || ''} />}
+      {adminTab === 'status' && (
+        <StatusCard config={config} shopId={shopId} shopSlug={shopSlug || ''} />
+      )}
 
       {adminTab === 'tracker' && (
         <div className="space-y-4">

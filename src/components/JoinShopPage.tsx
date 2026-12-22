@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { checkSlugAvailable, createShopInSupabase } from '../lib/shopService';
 import { SiteFooter } from './SiteFooter';
+import { DonateCard } from './DonateCard';
 
 interface JoinShopPageProps {
   onNavigate: (path: string) => void;
@@ -348,6 +349,9 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
           Back to Home
         </button>
       </section>
+      <div className="mt-4">
+        <DonateCard />
+      </div>
       <SiteFooter onJoinClick={() => onNavigate('/join')} />
     </main>
   );

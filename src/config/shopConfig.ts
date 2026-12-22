@@ -29,6 +29,8 @@ export const CONFIG: ShopConfig = {
   map_lng: null,
   map_address: '',
   custom_subdomain: '',
+  donate_qr_url: '',
+  donate_upi: '',
   plan: 'Free',
   product_limit: 4,
   items: [],
