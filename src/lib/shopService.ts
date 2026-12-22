@@ -182,6 +182,7 @@ export async function saveShopToSupabase(
       shop_name: config.shop_name,
       town: config.town,
       whatsapp_number: config.whatsapp_number,
+      shop_photo: config.shop_photo,
       delivery_note: config.delivery_note,
       payment_note: config.payment_note,
       footer_link: config.footer_link,

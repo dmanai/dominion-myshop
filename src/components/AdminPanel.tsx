@@ -16,6 +16,7 @@ import {
   Settings,
   Sparkles,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { adminPassword } from '../config/shopConfig';
 import { verifyShopPassword } from '../lib/shopService';
@@ -28,11 +29,17 @@ import {
   ShopItem,
   TrackerEntry,
 } from '../types';
+import {
+  IMAGE_HELPER_TEXT,
+  checkImageUrlSize,
+  processImageUpload,
+} from '../utils/imageRule';
 import { buildWhatsAppUrl, sanitizePhoneDigits } from '../utils/whatsapp';
 import { OrderSlip } from './OrderSlip';
 import { StatusCard } from './StatusCard';
 import { Tracker } from './Tracker';
 import { MessageBlocks } from './MessageBlocks';
+import { SafeImage } from './SafeImage';
 
 interface AdminPanelProps {
   config: ShopConfig;
@@ -78,6 +85,8 @@ export function AdminPanel({
   const [showNumber, setShowNumber] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [logoError, setLogoError] = useState('');
+  const [productImageErrors, setProductImageErrors] = useState<Record<string, string>>({});
   const [exportedNotice, setExportedNotice] = useState(false);
   const [exportPreview, setExportPreview] = useState('');
 
@@ -161,10 +170,58 @@ export function AdminPanel({
     };
   };
 
+  const handleLogoUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setLogoError('');
+    const result = await processImageUpload(file);
+    if (!result.ok || !result.dataUrl) {
+      setLogoError(result.error || 'Image upload failed.');
+      return;
+    }
+    updateField('shop_photo', result.dataUrl);
+  };
+
+  const handleProductUpload = async (index: number, itemId: string, file: File | undefined) => {
+    if (!file) return;
+    setProductImageErrors((prev) => ({ ...prev, [itemId]: '' }));
+    const result = await processImageUpload(file);
+    if (!result.ok || !result.dataUrl) {
+      setProductImageErrors((prev) => ({
+        ...prev,
+        [itemId]: result.error || 'Image upload failed.',
+      }));
+      return;
+    }
+    updateProduct(index, { photo: result.dataUrl });
+  };
+
   const handleSave = async () => {
     const cleaned = buildSanitizedConfig();
     setDraft(cleaned);
     setSaveError('');
+    setLogoError('');
+    setProductImageErrors({});
+
+    // Enforce 300KB limit on shop logo URL before saving
+    const logoCheck = await checkImageUrlSize(cleaned.shop_photo);
+    if (!logoCheck.ok) {
+      const msg = logoCheck.error || 'Shop logo image is too big.';
+      setLogoError(msg);
+      setSaveError(msg);
+      return;
+    }
+
+    // Enforce 300KB limit on all product image URLs before saving
+    for (const item of cleaned.items.slice(0, cleaned.product_limit)) {
+      const prodCheck = await checkImageUrlSize(item.photo);
+      if (!prodCheck.ok) {
+        const msg = prodCheck.error || `Image for ${item.name} is too big.`;
+        setProductImageErrors((prev) => ({ ...prev, [item.id]: msg }));
+        setSaveError(msg);
+        return;
+      }
+    }
+
     const result = await onSave(cleaned);
     if (typeof result === 'string' && result) {
       setSaveError(result);
@@ -390,6 +447,52 @@ export function AdminPanel({
             </div>
 
             <div>
+              <label htmlFor="adm-shop-photo" className="block text-sm font-semibold text-[#1F2937] mb-1">
+                Shop Logo URL
+              </label>
+              <div className="flex items-start gap-2.5">
+                <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-[#E7E5E4] border border-[#DDD5C7]">
+                  <SafeImage src={draft.shop_photo} alt={draft.shop_name || 'Shop'} kind="shop" />
+                </div>
+                <div className="min-w-0 flex-1 space-y-2">
+                  <input
+                    id="adm-shop-photo"
+                    type="text"
+                    value={draft.shop_photo}
+                    onChange={(e) => {
+                      setLogoError('');
+                      updateField('shop_photo', e.target.value);
+                    }}
+                    placeholder="https://..."
+                    className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
+                  />
+                  <label className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#EFE9DF] px-3 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]">
+                    <Upload className="h-4 w-4 shrink-0" />
+                    <span>Upload Logo</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      onChange={(e) => {
+                        void handleLogoUpload(e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  <p className="text-[11px] font-medium text-[#57534E]">{IMAGE_HELPER_TEXT}</p>
+                  {logoError && (
+                    <p
+                      role="alert"
+                      className="rounded-xl bg-[#FEF2F2] px-3 py-2 text-xs font-bold text-[#991B1B] border border-[#FECACA]"
+                    >
+                      {logoError}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div>
               <label htmlFor="adm-wa-number" className="block text-sm font-semibold text-[#1F2937] mb-1">
                 WhatsApp Number
               </label>
@@ -566,13 +669,45 @@ export function AdminPanel({
 
                   <div>
                     <label className="block text-xs font-semibold text-[#57534E] mb-1">Image URL</label>
-                    <input
-                      type="text"
-                      value={item.photo}
-                      onChange={(e) => updateProduct(idx, { photo: e.target.value })}
-                      placeholder="https://..."
-                      className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base text-[#1F2937]"
-                    />
+                    <div className="flex items-start gap-2.5">
+                      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-[#E7E5E4] border border-[#DDD5C7]">
+                        <SafeImage src={item.photo} alt={item.name} kind="product" />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <input
+                          type="text"
+                          value={item.photo}
+                          onChange={(e) => {
+                            setProductImageErrors((prev) => ({ ...prev, [item.id]: '' }));
+                            updateProduct(idx, { photo: e.target.value });
+                          }}
+                          placeholder="https://..."
+                          className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base text-[#1F2937]"
+                        />
+                        <label className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#EFE9DF] px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]">
+                          <Upload className="h-4 w-4 shrink-0" />
+                          <span>Upload Photo</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="sr-only"
+                            onChange={(e) => {
+                              void handleProductUpload(idx, item.id, e.target.files?.[0]);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                        <p className="text-[11px] font-medium text-[#57534E]">{IMAGE_HELPER_TEXT}</p>
+                        {productImageErrors[item.id] && (
+                          <p
+                            role="alert"
+                            className="rounded-xl bg-[#FEF2F2] px-3 py-2 text-xs font-bold text-[#991B1B] border border-[#FECACA]"
+                          >
+                            {productImageErrors[item.id]}
+                          </p>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
               ))}

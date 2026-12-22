@@ -1,6 +1,7 @@
 import { CheckCircle2, MessageCircle, PackageX } from 'lucide-react';
 import { PLAN_LIMITS, ShopConfig } from '../types';
 import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
+import { SafeImage } from './SafeImage';
 
 interface MiniCatalogProps {
   config: ShopConfig;
@@ -57,13 +58,8 @@ export function MiniCatalog({ config }: MiniCatalogProps) {
                   isOutOfStock ? 'opacity-60 grayscale-[20%]' : ''
                 }`}
               >
-                <div className="relative aspect-[5/4] w-full overflow-hidden rounded-xl bg-[#EFE9DF]">
-                  <img
-                    src={item.photo}
-                    alt={item.name}
-                    className="h-full w-full object-cover"
-                    loading="lazy"
-                  />
+                <div className="relative aspect-[5/4] w-full overflow-hidden rounded-xl bg-[#E7E5E4]">
+                  <SafeImage src={item.photo} alt={item.name} kind="product" />
                   <span
                     className={`absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold shadow-sm border ${
                       item.in_stock

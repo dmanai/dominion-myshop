@@ -1,6 +1,7 @@
 import { Lock, MapPin, MessageCircle, ShieldCheck, Truck, Wallet } from 'lucide-react';
 import { ShopConfig } from '../types';
 import { buildWhatsAppUrl } from '../utils/whatsapp';
+import { SafeImage } from './SafeImage';
 
 interface TrustHeaderProps {
   config: ShopConfig;
@@ -16,12 +17,8 @@ export function TrustHeader({ config, onAdminClick }: TrustHeaderProps) {
   return (
     <header className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3]">
       <div className="flex items-start gap-3.5">
-        <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-[#EFE9DF] border border-[#E6DFD3]">
-          <img
-            src={config.shop_photo}
-            alt={config.shop_name}
-            className="h-full w-full object-cover"
-          />
+        <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-[#E7E5E4] border border-[#E6DFD3]">
+          <SafeImage src={config.shop_photo} alt={config.shop_name} kind="shop" />
         </div>
 
         <div className="min-w-0 flex-1">
