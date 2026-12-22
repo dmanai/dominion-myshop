@@ -52,11 +52,14 @@ export function SiteFooter({ onJoinClick, adminHref, onAdminClick }: SiteFooterP
         </a>
       </div>
 
-      {/* Line 2: Copyright + small Admin link on right */}
+      {/* Line 2: Copyright + Hornbill AI Studio line + small Admin link on right */}
       <div className="flex items-center justify-between gap-2 border-t border-[#DDD5C7] pt-2.5">
-        <p className="text-[11px] font-medium text-[#57534E] text-left">
-          {FOOTER_COPYRIGHT}
-        </p>
+        <div className="text-left space-y-0.5">
+          <p className="text-[11px] font-medium text-[#57534E]">{FOOTER_COPYRIGHT}</p>
+          <p className="text-[11px] font-semibold text-[#15803D]">
+            A Hornbill AI Studio Product
+          </p>
+        </div>
         {adminHref && onAdminClick && (
           <a
             href={adminHref}

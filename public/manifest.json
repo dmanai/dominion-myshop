@@ -1,7 +1,7 @@
 {
-  "name": "Dominion WhatsApp Shop",
-  "short_name": "Dominion",
-  "description": "WhatsApp-first commerce for Nagaland small businesses.",
+  "name": "MyShop",
+  "short_name": "MyShop",
+  "description": "WhatsApp-first commerce by Hornbill AI Studio.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",

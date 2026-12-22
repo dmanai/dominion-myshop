@@ -16,6 +16,7 @@ import { InstallAppButton } from './components/InstallAppButton';
 import { getShopBySlug, saveShopToSupabase } from './lib/shopService';
 import { buildWhatsAppUrl } from './utils/whatsapp';
 import { SiteFooter } from './components/SiteFooter';
+import { BrandBar } from './components/BrandBar';
 
 const TRACKER_STORAGE_KEY = 'wa_first_nagaland_tracker_v1';
 
@@ -221,8 +222,9 @@ export function App() {
 
   if (route.mode === 'home') {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] flex flex-col justify-center px-4 py-10 overflow-x-hidden">
-        <main className="mx-auto w-full max-w-[440px] space-y-4">
+      <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] flex flex-col px-4 py-6 overflow-x-hidden">
+        <BrandBar onHomeClick={() => navigateTo('/')} />
+        <main className="mx-auto my-auto w-full max-w-[440px] space-y-4">
           <section className="rounded-3xl bg-white p-6 shadow-sm border border-[#E6DFD3] text-center space-y-4">
             <div className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#15803D] border border-[#BBF7D0]">
               <Store className="h-8 w-8" />
@@ -269,6 +271,7 @@ export function App() {
   if (route.mode === 'join') {
     return (
       <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] pb-10 overflow-x-hidden">
+        <BrandBar onHomeClick={() => navigateTo('/')} />
         <JoinShopPage onNavigate={navigateTo} />
       </div>
     );
@@ -277,6 +280,7 @@ export function App() {
   if (route.mode === 'track') {
     return (
       <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] pb-10 overflow-x-hidden">
+        <BrandBar onHomeClick={() => navigateTo('/')} />
         <TrackOrderPage onNavigate={navigateTo} />
       </div>
     );
@@ -330,6 +334,7 @@ export function App() {
   if (route.mode === 'admin') {
     return (
       <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] pb-10 overflow-x-hidden">
+        <BrandBar onHomeClick={() => navigateTo('/')} />
         <AdminPanel
           config={config}
           shopId={shopId}
@@ -358,7 +363,8 @@ export function App() {
   // Customer storefront at /shop/:slug — ONLY Shop from Supabase
   return (
     <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] pb-10 overflow-x-hidden">
-      <div className="mx-auto w-full max-w-[440px] md:max-w-[920px] lg:max-w-[1040px] px-3.5 pt-3.5 space-y-4">
+      <BrandBar onHomeClick={() => navigateTo('/')} />
+      <div className="mx-auto w-full max-w-[440px] md:max-w-[920px] lg:max-w-[1040px] px-3.5 pt-1 space-y-4">
         <main className="space-y-4">
           <TrustHeader
             config={config}
