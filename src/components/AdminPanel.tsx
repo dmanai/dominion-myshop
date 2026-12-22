@@ -36,6 +36,7 @@ import {
   processImageUpload,
 } from '../utils/imageRule';
 import { buildWhatsAppUrl, sanitizePhoneDigits } from '../utils/whatsapp';
+import { UNIT_OPTIONS, formatUnitValue, parseUnitValue } from '../utils/unitParser';
 import { OrderSlip } from './OrderSlip';
 import { StatusCard } from './StatusCard';
 import { Tracker } from './Tracker';
@@ -647,7 +648,7 @@ export function AdminPanel({
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-2">
                     <div>
                       <label className="block text-xs font-semibold text-[#57534E] mb-1">Price (₹)</label>
                       <input
@@ -660,15 +661,49 @@ export function AdminPanel({
                         className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base text-[#1F2937]"
                       />
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#57534E] mb-1">Unit</label>
-                      <input
-                        type="text"
-                        value={item.size}
-                        onChange={(e) => updateProduct(idx, { size: e.target.value })}
-                        placeholder="e.g. 250g jar"
-                        className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base text-[#1F2937]"
-                      />
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-[#57534E] mb-1">
+                          Quantity
+                        </label>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          step="any"
+                          value={parseUnitValue(item.size).qty}
+                          onChange={(e) => {
+                            const current = parseUnitValue(item.size);
+                            updateProduct(idx, {
+                              size: formatUnitValue(e.target.value, current.unit),
+                            });
+                          }}
+                          placeholder="e.g. 250"
+                          className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base text-[#1F2937]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#57534E] mb-1">
+                          Unit
+                        </label>
+                        <select
+                          value={parseUnitValue(item.size).unit}
+                          onChange={(e) => {
+                            const current = parseUnitValue(item.size);
+                            updateProduct(idx, {
+                              size: formatUnitValue(current.qty, e.target.value),
+                            });
+                          }}
+                          aria-label={`Unit for ${item.name}`}
+                          className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base text-[#1F2937]"
+                        >
+                          {UNIT_OPTIONS.map((unitOpt) => (
+                            <option key={unitOpt} value={unitOpt}>
+                              {unitOpt}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     </div>
                   </div>
 

@@ -177,9 +177,11 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
                   <h3 className="text-sm font-bold leading-snug text-[#1F2937] line-clamp-2">
                     {item.name}
                   </h3>
-                  <p className="mt-0.5 text-xs font-medium text-[#57534E]">{item.size}</p>
                   <p className="mt-1.5 text-base font-extrabold text-[#15803D]">
                     {formatINR(item.price)}
+                    {item.size ? (
+                      <span className="text-xs font-semibold text-[#57534E]"> / {item.size}</span>
+                    ) : null}
                   </p>
 
                   <div className="mt-auto pt-2.5">

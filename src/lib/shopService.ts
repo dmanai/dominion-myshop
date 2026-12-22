@@ -247,7 +247,7 @@ export async function saveShopToSupabase(
       id: item.id,
       shop_id: shopId,
       name: item.name,
-      size: item.size,
+      unit: item.size,
       price: item.price,
       photo: toNullable(item.photo),
       in_stock: item.in_stock,
@@ -256,8 +256,27 @@ export async function saveShopToSupabase(
 
     const { error: insertError } = await supabase.from('products').insert(rows);
     if (insertError) {
-      console.error('[Supabase] Error inserting products:', insertError);
-      return { error: insertError.message };
+      // Fallback if the table uses `size` instead of `unit`
+      if (/Could not find the 'unit' column/i.test(insertError.message)) {
+        const fallbackRows = allowedItems.map((item, index) => ({
+          id: item.id,
+          shop_id: shopId,
+          name: item.name,
+          size: item.size,
+          price: item.price,
+          photo: toNullable(item.photo),
+          in_stock: item.in_stock,
+          sort_order: index,
+        }));
+        const { error: fallbackError } = await supabase.from('products').insert(fallbackRows);
+        if (fallbackError) {
+          console.error('[Supabase] Error inserting products:', fallbackError);
+          return { error: fallbackError.message };
+        }
+      } else {
+        console.error('[Supabase] Error inserting products:', insertError);
+        return { error: insertError.message };
+      }
     }
   }
 
