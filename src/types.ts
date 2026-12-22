@@ -27,6 +27,12 @@ export interface ShopConfig {
   top_offer: string;
   upi_id: string;
   slip_text: string;
+  delivery_fee: number;
+  free_delivery_above: number;
+  delivery_areas: string;
+  delivery_time: string;
+  pickup_available: boolean;
+  delivery_available: boolean;
   plan: PlanTier;
   product_limit: number;
   items: ShopItem[];

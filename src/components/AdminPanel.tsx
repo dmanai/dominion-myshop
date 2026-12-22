@@ -569,6 +569,20 @@ export function AdminPanel({
             </div>
 
             <div>
+              <label htmlFor="adm-location" className="block text-sm font-semibold text-[#1F2937] mb-1">
+                Shop Location (City / Area)
+              </label>
+              <input
+                id="adm-location"
+                type="text"
+                value={draft.town}
+                onChange={(e) => updateField('town', e.target.value)}
+                placeholder="e.g. Saiha, Mizoram or Kohima, Nagaland"
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div>
               <label htmlFor="adm-status-text" className="block text-sm font-semibold text-[#1F2937] mb-1">
                 Status Text (Top Offer)
               </label>
@@ -580,6 +594,109 @@ export function AdminPanel({
                 placeholder="Offer text shown on 9:16 WhatsApp Status Card"
                 className="w-full rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 py-2.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
               />
+            </div>
+          </section>
+
+          {/* Delivery Settings */}
+          <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-3">
+            <h2 className="text-base font-extrabold text-[#1F2937]">Delivery Settings</h2>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label htmlFor="adm-del-fee" className="block text-xs font-semibold text-[#57534E] mb-1">
+                  Delivery Fee (₹, 0 = Free)
+                </label>
+                <input
+                  id="adm-del-fee"
+                  type="number"
+                  min={0}
+                  value={draft.delivery_fee}
+                  onChange={(e) =>
+                    updateField('delivery_fee', Math.max(0, Number(e.target.value) || 0))
+                  }
+                  className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="adm-free-above" className="block text-xs font-semibold text-[#57534E] mb-1">
+                  Free Delivery Above (₹)
+                </label>
+                <input
+                  id="adm-free-above"
+                  type="number"
+                  min={0}
+                  value={draft.free_delivery_above}
+                  onChange={(e) =>
+                    updateField('free_delivery_above', Math.max(0, Number(e.target.value) || 0))
+                  }
+                  className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="adm-del-areas" className="block text-sm font-semibold text-[#1F2937] mb-1">
+                Delivery Areas
+              </label>
+              <input
+                id="adm-del-areas"
+                type="text"
+                value={draft.delivery_areas}
+                onChange={(e) => updateField('delivery_areas', e.target.value)}
+                placeholder="e.g. Saiha, Lawngtlai"
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="adm-del-time" className="block text-sm font-semibold text-[#1F2937] mb-1">
+                Delivery Time
+              </label>
+              <input
+                id="adm-del-time"
+                type="text"
+                value={draft.delivery_time}
+                onChange={(e) => updateField('delivery_time', e.target.value)}
+                placeholder="e.g. 30-45 mins / Same day"
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <span className="block text-xs font-semibold text-[#57534E] mb-1">
+                  Pickup Available
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateField('pickup_available', !draft.pickup_available)}
+                  className={`inline-flex w-full min-h-[48px] items-center justify-center rounded-xl text-sm font-bold border transition ${
+                    draft.pickup_available
+                      ? 'bg-[#15803D] text-white border-[#15803D]'
+                      : 'bg-[#EFE9DF] text-[#1C1917] border-[#DDD5C7]'
+                  }`}
+                >
+                  {draft.pickup_available ? 'Yes' : 'No'}
+                </button>
+              </div>
+
+              <div>
+                <span className="block text-xs font-semibold text-[#57534E] mb-1">
+                  Delivery Available
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateField('delivery_available', !draft.delivery_available)}
+                  className={`inline-flex w-full min-h-[48px] items-center justify-center rounded-xl text-sm font-bold border transition ${
+                    draft.delivery_available
+                      ? 'bg-[#15803D] text-white border-[#15803D]'
+                      : 'bg-[#EFE9DF] text-[#1C1917] border-[#DDD5C7]'
+                  }`}
+                >
+                  {draft.delivery_available ? 'Yes' : 'No'}
+                </button>
+              </div>
             </div>
           </section>
 

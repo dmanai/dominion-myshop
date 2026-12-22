@@ -41,39 +41,83 @@ export function ShareShopButtons({
   return (
     <div className="space-y-2">
       {showLinkText && (
-        <p className="rounded-xl bg-[#FAF7F2] px-3 py-2 text-xs font-bold text-[#15803D] border border-[#E6DFD3] break-all">
-          {shopUrl}
-        </p>
+        <div className="space-y-1">
+          <label
+            htmlFor="admin-shop-url"
+            className="block text-xs font-semibold text-[#57534E]"
+          >
+            Shop URL (auto-filled)
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="admin-shop-url"
+              type="text"
+              readOnly
+              value={shopUrl}
+              className="min-w-0 flex-1 min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3 text-sm font-semibold text-[#15803D]"
+            />
+            <button
+              type="button"
+              onClick={() => void handleCopy()}
+              className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#EFE9DF] px-3.5 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-4 w-4 text-[#15803D]" />
+                  <span>Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4" />
+                  <span>Copy</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
       )}
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={() => void handleCopy()}
-          className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#EFE9DF] px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
-        >
-          {copied ? (
-            <>
-              <Check className="h-4 w-4 shrink-0 text-[#15803D]" />
-              <span>Copied!</span>
-            </>
-          ) : (
-            <>
-              <Copy className="h-4 w-4 shrink-0" />
-              <span>Copy Shop Link</span>
-            </>
-          )}
-        </button>
 
+      {showLinkText ? (
         <a
           href={whatsappShareUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#166534]"
+          className="inline-flex w-full min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#166534]"
         >
           <Share2 className="h-4 w-4 shrink-0" />
           <span>Share on WhatsApp</span>
         </a>
-      </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => void handleCopy()}
+            className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#EFE9DF] px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
+          >
+            {copied ? (
+              <>
+                <Check className="h-4 w-4 shrink-0 text-[#15803D]" />
+                <span>Copied!</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-4 w-4 shrink-0" />
+                <span>Copy Shop Link</span>
+              </>
+            )}
+          </button>
+
+          <a
+            href={whatsappShareUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#166534]"
+          >
+            <Share2 className="h-4 w-4 shrink-0" />
+            <span>Share on WhatsApp</span>
+          </a>
+        </div>
+      )}
     </div>
   );
 }

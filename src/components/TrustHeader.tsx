@@ -50,22 +50,56 @@ export function TrustHeader({ config, shopSlug, onAdminClick }: TrustHeaderProps
             {config.shop_name}
           </h1>
 
-          <p className="mt-1 flex items-center gap-1 text-sm font-medium text-[#57534E]">
-            <MapPin className="h-4 w-4 shrink-0 text-[#15803D]" />
-            <span className="truncate">{config.town}</span>
-          </p>
+          {config.town && (
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-medium text-[#57534E]">
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="h-4 w-4 shrink-0 text-[#15803D]" />
+                <span>{config.town}</span>
+              </span>
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(config.town)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-bold text-[#15803D] underline underline-offset-2"
+              >
+                View on Map
+              </a>
+            </div>
+          )}
         </div>
       </div>
 
       <div className="mt-4 space-y-2 rounded-2xl bg-[#EFE9DF] p-3 text-sm text-[#1F2937]">
         <div className="flex items-start gap-2.5">
           <Truck className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" />
-          <p className="leading-snug">{config.delivery_note}</p>
+          <div className="leading-snug space-y-0.5">
+            <p className="font-semibold text-[#1C1917]">
+              {[
+                config.delivery_available
+                  ? config.delivery_fee > 0
+                    ? `Delivery ₹${config.delivery_fee}`
+                    : 'Free Delivery'
+                  : 'Pickup Only',
+                config.delivery_available && config.free_delivery_above > 0
+                  ? `Free above ₹${config.free_delivery_above}`
+                  : '',
+                config.delivery_areas || '',
+              ]
+                .filter(Boolean)
+                .join(' | ')}
+            </p>
+            {config.delivery_time && (
+              <p className="text-xs text-[#57534E]">Time: {config.delivery_time}</p>
+            )}
+            {config.delivery_note && <p className="text-xs text-[#57534E]">{config.delivery_note}</p>}
+          </div>
         </div>
-        <div className="flex items-start gap-2.5">
-          <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" />
-          <p className="leading-snug">{config.payment_note}</p>
-        </div>
+        {config.payment_note && (
+          <div className="flex items-start gap-2.5">
+            <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" />
+            <p className="leading-snug">{config.payment_note}</p>
+          </div>
+        )}
       </div>
 
       <div className="mt-4 space-y-2">

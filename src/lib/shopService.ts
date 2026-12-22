@@ -121,6 +121,14 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
       slip_text:
         asString(shopRow.slip_text) ||
         'Please share this slip inside the WhatsApp chat to confirm.',
+      delivery_fee: Math.max(0, Number(shopRow.delivery_fee) || 0),
+      free_delivery_above: Math.max(0, Number(shopRow.free_delivery_above) || 0),
+      delivery_areas: asString(shopRow.delivery_areas),
+      delivery_time: asString(shopRow.delivery_time),
+      pickup_available:
+        typeof shopRow.pickup_available === 'boolean' ? shopRow.pickup_available : true,
+      delivery_available:
+        typeof shopRow.delivery_available === 'boolean' ? shopRow.delivery_available : true,
       plan: dbPlan,
       product_limit: enforcedLimit,
       items,
@@ -197,7 +205,7 @@ export async function saveShopToSupabase(
     return { error: message };
   }
 
-  const payload: Record<string, string | null> = {
+  const payload: Record<string, string | number | boolean | null> = {
     name: toNullable(config.shop_name),
     whatsapp: toNullable(config.whatsapp_number),
     shop_photo: toNullable(config.shop_photo),
@@ -205,6 +213,12 @@ export async function saveShopToSupabase(
     status_text: toNullable(config.top_offer),
     location: toNullable(config.town),
     upi_id: toNullable(config.upi_id),
+    delivery_fee: Math.max(0, Number(config.delivery_fee) || 0),
+    free_delivery_above: Math.max(0, Number(config.free_delivery_above) || 0),
+    delivery_areas: toNullable(config.delivery_areas),
+    delivery_time: toNullable(config.delivery_time),
+    pickup_available: Boolean(config.pickup_available),
+    delivery_available: Boolean(config.delivery_available),
   };
 
   // Update shops row; if an optional column is missing in schema cache, strip it and retry

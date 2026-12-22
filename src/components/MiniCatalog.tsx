@@ -1,21 +1,31 @@
 import { useState } from 'react';
 import {
   CheckCircle2,
+  MapPin,
   MessageCircle,
   PackageSearch,
   PackageX,
+  Share2,
   X,
 } from 'lucide-react';
 import { createOrderInSupabase } from '../lib/shopService';
 import { PLAN_LIMITS, ShopConfig, ShopItem } from '../types';
 import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
 import { SafeImage } from './SafeImage';
+import { buildPublicShopUrl } from './ShareShopButtons';
 
 interface MiniCatalogProps {
   config: ShopConfig;
   shopId: string | null;
   shopSlug: string;
   onTrackClick: () => void;
+}
+
+function buildItemShareUrl(item: ShopItem, shopName: string, shopSlug: string): string {
+  const shopLink = buildPublicShopUrl(shopSlug);
+  const unitPart = item.size ? ` / ${item.size}` : '';
+  const text = `Check this ${item.name} - ₹${item.price}${unitPart} from ${shopName} ${shopLink}`;
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
 export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCatalogProps) {
@@ -28,6 +38,10 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
   const [buyerName, setBuyerName] = useState('');
   const [buyerPhone, setBuyerPhone] = useState('');
   const [buyerAddress, setBuyerAddress] = useState('');
+  const [locating, setLocating] = useState(false);
+  const [locationShared, setLocationShared] = useState(false);
+  const [locationError, setLocationError] = useState('');
+
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState('');
   const [placedOrderCode, setPlacedOrderCode] = useState<string | null>(null);
@@ -37,6 +51,8 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
     setOrderingItem(item);
     setQty(1);
     setOrderError('');
+    setLocationError('');
+    setLocationShared(false);
     setPlacedOrderCode(null);
     setPlacedWaUrl('');
   };
@@ -44,7 +60,42 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
   const closeOrderForm = () => {
     setOrderingItem(null);
     setOrderError('');
+    setLocationError('');
+    setLocationShared(false);
     setPlacedOrderCode(null);
+  };
+
+  const computeDeliveryFee = (subtotal: number): number => {
+    if (!config.delivery_available) return 0;
+    if (config.delivery_fee <= 0) return 0;
+    if (config.free_delivery_above > 0 && subtotal >= config.free_delivery_above) {
+      return 0;
+    }
+    return config.delivery_fee;
+  };
+
+  const handleShareLocation = () => {
+    setLocationError('');
+    if (!('geolocation' in navigator)) {
+      setLocationError('Location is not supported on this browser. Please type address.');
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude.toFixed(6);
+        const lng = pos.coords.longitude.toFixed(6);
+        const mapsLink = `https://maps.google.com/?q=${lat},${lng}`;
+        setBuyerAddress(`${lat}, ${lng} ${mapsLink}`);
+        setLocationShared(true);
+        setLocating(false);
+      },
+      () => {
+        setLocating(false);
+        setLocationError('Could not get location. Please allow permission or type address.');
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
   };
 
   const handleConfirmOrder = async (e: React.FormEvent) => {
@@ -74,7 +125,9 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
     }
 
     const safeQty = Math.max(1, qty);
-    const total = orderingItem.price * safeQty;
+    const subtotal = orderingItem.price * safeQty;
+    const deliveryFee = computeDeliveryFee(subtotal);
+    const total = subtotal + deliveryFee;
 
     setSubmitting(true);
     const res = await createOrderInSupabase({
@@ -106,6 +159,8 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
       `Hello ${config.shop_name}!`,
       `Order ID: ${orderCode}`,
       `• Item: ${orderingItem.name} (${orderingItem.size}) × ${safeQty}`,
+      `• Subtotal: ${formatINR(subtotal)}`,
+      `• Delivery Fee: ${deliveryFee === 0 ? 'Free' : formatINR(deliveryFee)}`,
       `• Total: ${formatINR(total)}`,
       `• Name: ${cleanName}`,
       `• Phone: ${digits}`,
@@ -118,6 +173,10 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
     setPlacedWaUrl(waUrl);
     window.open(waUrl, '_blank', 'noopener,noreferrer');
   };
+
+  const modalSubtotal = orderingItem ? orderingItem.price * Math.max(1, qty) : 0;
+  const modalDeliveryFee = computeDeliveryFee(modalSubtotal);
+  const modalTotal = modalSubtotal + modalDeliveryFee;
 
   return (
     <section aria-labelledby="catalog-heading" className="space-y-3">
@@ -147,6 +206,7 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 items-stretch">
           {visibleItems.map((item) => {
             const isOutOfStock = !item.in_stock;
+            const shareUrl = buildItemShareUrl(item, config.shop_name, shopSlug);
 
             return (
               <article
@@ -184,27 +244,37 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
                     ) : null}
                   </p>
 
-                  <div className="mt-auto pt-2.5">
+                  <div className="mt-auto pt-2.5 flex gap-1.5">
                     {item.in_stock ? (
                       <button
                         type="button"
                         onClick={() => openOrderForm(item)}
-                        className="inline-flex w-full min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-2.5 py-2 text-xs font-bold leading-tight text-white text-center transition hover:bg-[#166534] active:scale-[0.98]"
+                        className="inline-flex min-w-0 flex-1 min-h-[48px] items-center justify-center gap-1 rounded-xl bg-[#15803D] px-2 py-2 text-xs font-bold leading-tight text-white text-center transition hover:bg-[#166534] active:scale-[0.98]"
                       >
                         <MessageCircle className="h-4 w-4 shrink-0" />
-                        <span>Order / Buy</span>
+                        <span>Order</span>
                       </button>
                     ) : (
                       <button
                         type="button"
                         disabled
                         aria-disabled="true"
-                        className="inline-flex w-full min-h-[48px] cursor-not-allowed items-center justify-center gap-1.5 rounded-xl bg-[#EFE9DF] px-2.5 py-2 text-xs font-bold leading-tight text-[#78716C] border border-[#E6DFD3]"
+                        className="inline-flex min-w-0 flex-1 min-h-[48px] cursor-not-allowed items-center justify-center gap-1 rounded-xl bg-[#EFE9DF] px-2 py-2 text-xs font-bold leading-tight text-[#78716C] border border-[#E6DFD3]"
                       >
                         <PackageX className="h-4 w-4 shrink-0" />
-                        <span>Out of Stock</span>
+                        <span>Out</span>
                       </button>
                     )}
+
+                    <a
+                      href={shareUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Share ${item.name} on WhatsApp`}
+                      className="inline-flex min-h-[48px] min-w-[44px] shrink-0 items-center justify-center rounded-xl bg-[#EFE9DF] text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
+                    >
+                      <Share2 className="h-4 w-4" />
+                    </a>
                   </div>
                 </div>
               </article>
@@ -231,14 +301,25 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
                   {orderingItem.name} · {orderingItem.size} · {formatINR(orderingItem.price)}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={closeOrderForm}
-                aria-label="Close order form"
-                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl bg-[#EFE9DF] text-[#1C1917] border border-[#DDD5C7]"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <a
+                  href={buildItemShareUrl(orderingItem, config.shop_name, shopSlug)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Share ${orderingItem.name} on WhatsApp`}
+                  className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl bg-[#EFE9DF] text-[#1C1917] border border-[#DDD5C7]"
+                >
+                  <Share2 className="h-4 w-4" />
+                </a>
+                <button
+                  type="button"
+                  onClick={closeOrderForm}
+                  aria-label="Close order form"
+                  className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl bg-[#EFE9DF] text-[#1C1917] border border-[#DDD5C7]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
             </div>
 
             {placedOrderCode ? (
@@ -324,26 +405,60 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
                   />
                 </div>
 
-                <div>
-                  <label htmlFor="ord-address" className="block text-sm font-semibold text-[#1F2937] mb-1">
-                    Delivery Address
-                  </label>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="ord-address" className="block text-sm font-semibold text-[#1F2937]">
+                      Delivery Address
+                    </label>
+                    {locationShared && (
+                      <span className="text-xs font-bold text-[#15803D]">Location Shared</span>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleShareLocation}
+                    disabled={locating}
+                    className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#EFE9DF] px-3 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9] disabled:opacity-60"
+                  >
+                    <MapPin className="h-4 w-4 text-[#15803D]" />
+                    <span>{locating ? 'Getting Location...' : 'Share My Location'}</span>
+                  </button>
+
+                  {locationError && (
+                    <p role="alert" className="text-xs font-semibold text-[#991B1B]">
+                      {locationError}
+                    </p>
+                  )}
+
                   <textarea
                     id="ord-address"
                     rows={2}
                     required
                     value={buyerAddress}
                     onChange={(e) => setBuyerAddress(e.target.value)}
-                    placeholder="Area, landmark, town"
+                    placeholder="Area, landmark, town (or tap Share My Location)"
                     className="w-full rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 py-2.5 text-base text-[#1F2937]"
                   />
                 </div>
 
-                <div className="flex items-center justify-between rounded-2xl bg-[#EFE9DF] px-4 py-3">
-                  <span className="text-sm font-semibold text-[#57534E]">Total</span>
-                  <span className="text-lg font-extrabold text-[#15803D]">
-                    {formatINR(orderingItem.price * Math.max(1, qty))}
-                  </span>
+                <div className="rounded-2xl bg-[#EFE9DF] px-4 py-3 space-y-1 text-sm">
+                  <div className="flex items-center justify-between text-[#57534E]">
+                    <span>Subtotal</span>
+                    <span className="font-semibold text-[#1C1917]">{formatINR(modalSubtotal)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#57534E]">
+                    <span>Delivery Fee</span>
+                    <span className="font-semibold text-[#1C1917]">
+                      {modalDeliveryFee === 0 ? 'Free' : formatINR(modalDeliveryFee)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-[#DDD5C7] pt-1.5">
+                    <span className="font-bold text-[#1C1917]">Total</span>
+                    <span className="text-lg font-extrabold text-[#15803D]">
+                      {formatINR(modalTotal)}
+                    </span>
+                  </div>
                 </div>
 
                 {orderError && (
