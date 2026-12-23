@@ -1,6 +1,13 @@
 import { ShopConfig } from '../types';
 
 /**
+ * Admin WhatsApp number for Invite Request notifications.
+ * Set VITE_ADMIN_WHATSAPP in .env / Vercel env (digits with country code, e.g. 919862XXXXXX).
+ * Never hardcode test phone numbers in source.
+ */
+export const ADMIN_WHATSAPP = (import.meta.env.VITE_ADMIN_WHATSAPP || '').replace(/\D/g, '');
+
+/**
  * Empty base shape only — ZERO hardcoded passwords, ZERO hardcoded demo shops or products.
  * All shops, products, and password hashes are loaded strictly from Supabase.
  */

@@ -17,7 +17,9 @@ import {
   verifyInviteCode,
 } from '../lib/shopService';
 import { ShopType } from '../types';
+import { ADMIN_WHATSAPP } from '../config/shopConfig';
 import { processImageUpload } from '../utils/imageRule';
+import { buildWhatsAppUrl } from '../utils/whatsapp';
 import { SiteFooter } from './SiteFooter';
 import { DonateCard } from './DonateCard';
 
@@ -436,7 +438,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
             {reqSuccess && (
               <div
                 role="status"
-                className="rounded-xl bg-[#DCFCE7] border-2 border-[#16A34A] p-4 text-[#14532D] space-y-1.5"
+                className="rounded-xl bg-[#DCFCE7] border-2 border-[#16A34A] p-4 text-[#14532D] space-y-3"
               >
                 <p className="flex items-start gap-2 text-base font-bold">
                   <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#16A34A]" />
@@ -447,6 +449,30 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
                 <p className="text-xs font-semibold text-[#14532D]">
                   Name: {reqName} · Phone: {reqPhone} · Village: {reqVillage}
                 </p>
+                <div className="space-y-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const msg = `Hi! New Shop Request - MyShop\nName: ${reqName.trim()}\nVillage: ${reqVillage.trim()}\nSells: ${reqSells.trim()}\nPhone: ${reqPhone.trim()}\nPlease send Invite Code.`;
+                      const url = buildWhatsAppUrl(ADMIN_WHATSAPP, msg);
+                      window.open(url, '_blank', 'noopener,noreferrer');
+                    }}
+                    className="inline-flex w-full min-h-[48px] items-center justify-center rounded-xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
+                  >
+                    Notify Admin on WhatsApp
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/')}
+                    className="inline-flex w-full min-h-[48px] items-center justify-center rounded-xl bg-white px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7]"
+                  >
+                    Back to Home
+                  </button>
+                  <p className="text-xs font-medium text-[#14532D]">
+                    Click this to send your request to Admin on WhatsApp. Admin will reply with
+                    Invite Code within 24 hours.
+                  </p>
+                </div>
               </div>
             )}
 
