@@ -26,6 +26,7 @@ interface MiniCatalogProps {
   shopId: string | null;
   shopSlug: string;
   onTrackClick: () => void;
+  now?: Date;
 }
 
 function buildItemShareUrl(shopSlug: string): string {
@@ -34,11 +35,11 @@ function buildItemShareUrl(shopSlug: string): string {
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
-export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCatalogProps) {
+export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: MiniCatalogProps) {
   const effectiveLimit = config.product_limit || PLAN_LIMITS[config.plan] || PLAN_LIMITS.Free;
   const visibleItems = config.items.slice(0, effectiveLimit);
   const inStockCount = visibleItems.filter((item) => item.in_stock).length;
-  const availability = evaluateShopAvailability(config);
+  const availability = evaluateShopAvailability(config, now);
 
   const canPickup = config.pickup_available;
   const canDelivery = config.delivery_available;

@@ -9,10 +9,11 @@ interface TrustHeaderProps {
   config: ShopConfig;
   shopSlug: string;
   onAdminClick?: () => void;
+  now?: Date;
 }
 
-export function TrustHeader({ config, shopSlug, onAdminClick }: TrustHeaderProps) {
-  const availability = evaluateShopAvailability(config);
+export function TrustHeader({ config, shopSlug, onAdminClick, now }: TrustHeaderProps) {
+  const availability = evaluateShopAvailability(config, now);
   const chatUrl = buildWhatsAppUrl(
     config.whatsapp_number,
     `Hello ${config.shop_name}! I have a question about your shop.`

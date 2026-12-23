@@ -37,16 +37,68 @@ function formatDiff(minutes: number): string {
   return `${hrs} hr${hrs === 1 ? '' : 's'}`;
 }
 
+export function formatReopenTime(reopenIso: string, now: Date = new Date()): string {
+  const target = new Date(reopenIso);
+  if (!Number.isFinite(target.getTime())) return '';
+  const timeStr = target.toLocaleTimeString('en-IN', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+  const sameDay =
+    target.getFullYear() === now.getFullYear() &&
+    target.getMonth() === now.getMonth() &&
+    target.getDate() === now.getDate();
+  if (sameDay) return `Today at ${timeStr}`;
+
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const isTomorrow =
+    target.getFullYear() === tomorrow.getFullYear() &&
+    target.getMonth() === tomorrow.getMonth() &&
+    target.getDate() === tomorrow.getDate();
+  if (isTomorrow) return `Tomorrow at ${timeStr}`;
+
+  const dateStr = target.toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  return `${dateStr} at ${timeStr}`;
+}
+
+export function formatReopenCountdown(msRemaining: number): string {
+  const totalSecs = Math.max(0, Math.floor(msRemaining / 1000));
+  const days = Math.floor(totalSecs / 86400);
+  const hrs = Math.floor((totalSecs % 86400) / 3600);
+  const mins = Math.floor((totalSecs % 3600) / 60);
+  const secs = totalSecs % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (days > 0) {
+    return `${days}d ${pad(hrs)}h ${pad(mins)}m`;
+  }
+  return `${pad(hrs)}h ${pad(mins)}m ${pad(secs)}s`;
+}
+
 /**
  * Evaluates shop availability with strict priority:
  *   LOCK > TIMING > SETUP
  *
- * Anti-forget rule: If locked for > 12 hours, lock expires automatically at next Open Time.
+ * Auto-unlock rules:
+ *   - If reopen_at is set and <= now, auto-unlocks immediately.
+ *   - If locked for > 12 hours without reopen_at, lock expires at next Open Time.
  */
 export function evaluateShopAvailability(
   config: Pick<
     ShopConfig,
-    'shop_status' | 'is_locked' | 'locked_at' | 'open_time' | 'close_time' | 'closed_days'
+    | 'shop_status'
+    | 'is_locked'
+    | 'locked_at'
+    | 'reopen_at'
+    | 'closed_reason'
+    | 'open_time'
+    | 'close_time'
+    | 'closed_days'
   >,
   now: Date = new Date()
 ): ShopAvailability {
@@ -62,12 +114,20 @@ export function evaluateShopAvailability(
     (d) => d.trim().toLowerCase() === todayName.toLowerCase()
   );
 
-  // 1. Check LOCK priority (with 12h anti-forget auto-unlock)
+  // 1. Check LOCK priority (with reopen_at auto-unlock & 12h anti-forget fallback)
   let effectiveLocked = Boolean(
     config.is_locked || config.shop_status === 'LOCKED' || config.shop_status === 'PAUSED'
   );
   let autoUnlocked = false;
-  if (effectiveLocked && config.locked_at) {
+  const reopenMs = config.reopen_at ? new Date(config.reopen_at).getTime() : NaN;
+  const hasValidReopen = Number.isFinite(reopenMs);
+
+  if (effectiveLocked && hasValidReopen) {
+    if (reopenMs <= now.getTime()) {
+      effectiveLocked = false;
+      autoUnlocked = true;
+    }
+  } else if (effectiveLocked && config.locked_at) {
     const lockedMs = new Date(config.locked_at).getTime();
     if (Number.isFinite(lockedMs) && now.getTime() - lockedMs >= TWELVE_HOURS_MS) {
       // Auto-unlock once next open time arrives after 12h lock
@@ -79,11 +139,18 @@ export function evaluateShopAvailability(
   }
 
   if (effectiveLocked) {
+    const reason = (config.closed_reason || '').trim();
+    let badgeText = 'Closed by Owner';
+    if (hasValidReopen && config.reopen_at) {
+      badgeText = `Reopens ${formatReopenTime(config.reopen_at, now)}`;
+    } else if (/^out of stock/i.test(reason)) {
+      badgeText = 'Out of Stock';
+    }
     return {
       state: 'LOCKED',
       canOrder: false,
-      badgeText: '🔴 Locked by Owner - Will open soon',
-      subText: 'Orders are temporarily paused by the shop owner.',
+      badgeText,
+      subText: reason || 'Orders are temporarily paused by the shop owner.',
       autoUnlocked: false,
     };
   }

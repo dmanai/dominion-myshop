@@ -15,6 +15,11 @@ import { TrackOrderPage } from './components/TrackOrderPage';
 import { TermsPage } from './components/TermsPage';
 import { getShopBySlug, saveShopToSupabase } from './lib/shopService';
 import { buildWhatsAppUrl } from './utils/whatsapp';
+import {
+  evaluateShopAvailability,
+  formatReopenCountdown,
+  formatReopenTime,
+} from './utils/shopTiming';
 import { SiteFooter } from './components/SiteFooter';
 import { BrandBar } from './components/BrandBar';
 import { ShopFaq } from './components/ShopFaq';
@@ -81,6 +86,7 @@ export function App() {
 
   const [trackerEntries, setTrackerEntries] = useState<TrackerEntry[]>(() => loadStoredTracker());
   const [homeInviteCode, setHomeInviteCode] = useState('');
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [slipData, setSlipData] = useState<OrderSlipData>(() => ({
     buyer_name: '',
     item_id: '',
@@ -169,6 +175,27 @@ export function App() {
       // Storage unavailable
     }
   }, [trackerEntries]);
+
+  // Tick every 1s on storefront only while locked with a future reopen_at countdown
+  useEffect(() => {
+    if (route.mode !== 'shop' || !config.reopen_at) return;
+    const isLockedFlag = Boolean(
+      config.is_locked || config.shop_status === 'LOCKED' || config.shop_status === 'PAUSED'
+    );
+    if (!isLockedFlag) return;
+    const reopenTarget = new Date(config.reopen_at).getTime();
+    if (!Number.isFinite(reopenTarget) || reopenTarget <= Date.now()) return;
+
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      const current = Date.now();
+      setNowMs(current);
+      if (current >= reopenTarget) {
+        window.clearInterval(timer);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [route.mode, config.is_locked, config.shop_status, config.reopen_at]);
 
   const navigateTo = (path: string) => {
     const currentFull = `${window.location.pathname}${window.location.search}`;
@@ -426,9 +453,12 @@ export function App() {
     `Hello ${config.shop_name}! I have a question about your shop.`
   );
 
-  const isClosedOrLocked = Boolean(
-    config.is_locked || config.shop_status === 'LOCKED' || config.shop_status === 'PAUSED'
-  );
+  const nowDate = new Date(nowMs);
+  const availability = evaluateShopAvailability(config, nowDate);
+  const isClosedOrLocked = availability.state === 'LOCKED';
+  const reopenMs = config.reopen_at ? new Date(config.reopen_at).getTime() : NaN;
+  const hasFutureReopen = Number.isFinite(reopenMs) && reopenMs > nowMs;
+  const closedHeadline = (config.closed_reason || '').trim() || 'Shop Currently Closed';
   const ownerWa10 = (config.whatsapp_number || '').replace(/\D/g, '').slice(-10);
   const closedOwnerWaUrl = buildWhatsAppUrl(
     ownerWa10 ? `91${ownerWa10}` : '',
@@ -445,6 +475,7 @@ export function App() {
             config={config}
             shopSlug={route.slug}
             onAdminClick={() => navigateTo(adminPath)}
+            now={nowDate}
           />
 
           {isClosedOrLocked && (
@@ -452,13 +483,23 @@ export function App() {
               role="status"
               className="rounded-3xl bg-[#FFF7ED] p-5 text-center border-2 border-[#FED7AA] shadow-sm space-y-3"
             >
-              <h2 className="text-xl font-extrabold text-[#9A3412]">
-                We&rsquo;re Temporarily Closed
-              </h2>
-              <p className="text-sm font-medium text-[#7C2D12] leading-relaxed">
-                We&rsquo;re taking a short break and will be back open soon. Sorry for the
-                inconvenience! Need something urgently? Message the shop owner on WhatsApp.
-              </p>
+              <h2 className="text-xl font-extrabold text-[#9A3412]">{closedHeadline}</h2>
+
+              {hasFutureReopen && config.reopen_at ? (
+                <div className="space-y-1">
+                  <p className="text-base font-extrabold text-[#7C2D12] tabular-nums">
+                    Reopening in {formatReopenCountdown(reopenMs - nowMs)}
+                  </p>
+                  <p className="text-xs font-semibold text-[#9A3412]">
+                    Opens {formatReopenTime(config.reopen_at, nowDate)}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-sm font-medium text-[#7C2D12] leading-relaxed">
+                  Need an update or want to pre-book? Message the owner on WhatsApp.
+                </p>
+              )}
+
               <a
                 href={closedOwnerWaUrl}
                 target="_blank"
@@ -476,6 +517,7 @@ export function App() {
             shopId={shopId}
             shopSlug={route.slug}
             onTrackClick={() => navigateTo('/track')}
+            now={nowDate}
           />
 
           <div className="rounded-3xl bg-[#EFE9DF] p-4 text-center border border-[#E6DFD3] space-y-2.5">

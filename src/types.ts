@@ -53,6 +53,8 @@ export interface ShopConfig {
   closed_days: string[];
   is_locked: boolean;
   locked_at: string | null;
+  reopen_at?: string | null;
+  closed_reason?: string | null;
   is_verified: boolean;
   village: string;
   invite_code_used: string;

@@ -99,6 +99,8 @@ const PUBLIC_SHOP_COLUMNS = [
   'closed_days',
   'is_locked',
   'locked_at',
+  'reopen_at',
+  'closed_reason',
   'is_verified',
   'shop_type',
   'fssai_number',
@@ -247,6 +249,14 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
         : [],
       is_locked: Boolean(shopRow.is_locked),
       locked_at: typeof shopRow.locked_at === 'string' ? shopRow.locked_at : null,
+      reopen_at:
+        typeof shopRow.reopen_at === 'string' && shopRow.reopen_at.trim()
+          ? shopRow.reopen_at
+          : null,
+      closed_reason:
+        typeof shopRow.closed_reason === 'string' && shopRow.closed_reason.trim()
+          ? shopRow.closed_reason
+          : null,
       is_verified: Boolean(shopRow.is_verified),
       village: asString(shopRow.village),
       invite_code_used: asString(shopRow.invite_code_used),
@@ -368,6 +378,8 @@ export async function saveShopToSupabase(
     closed_days: (config.closed_days || []).join(','),
     is_locked: Boolean(config.is_locked),
     locked_at: config.locked_at,
+    reopen_at: config.reopen_at ?? null,
+    closed_reason: toNullable(config.closed_reason),
     village: toNullable(config.village),
     shop_type: config.shop_type,
     fssai_number: toNullable(config.fssai_number),
