@@ -8,7 +8,13 @@ import {
   EyeOff,
   Store,
 } from 'lucide-react';
-import { checkSlugAvailable, createShopInSupabase } from '../lib/shopService';
+import {
+  checkSlugAvailable,
+  createShopInSupabase,
+  submitInviteRequest,
+  verifyInviteCode,
+} from '../lib/shopService';
+import { ShopType } from '../types';
 import { SiteFooter } from './SiteFooter';
 import { DonateCard } from './DonateCard';
 
@@ -26,12 +32,28 @@ function toSlug(raw: string): string {
     .replace(/^-|-$/g, '');
 }
 
+const SHOP_TYPES: ShopType[] = ['General', 'Food', 'Bakery', 'Farm', 'Craft'];
+
 export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
+  const [mode, setMode] = useState<'create' | 'request'>('create');
+
+  // Create Shop fields
+  const [inviteCode, setInviteCode] = useState('');
   const [shopName, setShopName] = useState('');
   const [slug, setSlug] = useState('');
   const [slugEditedManually, setSlugEditedManually] = useState(false);
   const [slugStatus, setSlugStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
   const [slugError, setSlugError] = useState('');
+  const [village, setVillage] = useState('');
+  const [shopType, setShopType] = useState<ShopType>('General');
+  const [fssaiNumber, setFssaiNumber] = useState('');
+  const [fssaiChecks, setFssaiChecks] = useState({
+    cleanKitchen: false,
+    freshStock: false,
+    expiryDate: false,
+    noStale: false,
+  });
+  const [agreeTerms, setAgreeTerms] = useState(false);
 
   const [whatsapp10, setWhatsapp10] = useState('');
   const [password, setPassword] = useState('');
@@ -42,14 +64,21 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
   const [createdSlug, setCreatedSlug] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  // Auto-generate slug from shop name until edited manually
+  // Request Invite fields
+  const [reqName, setReqName] = useState('');
+  const [reqVillage, setReqVillage] = useState('');
+  const [reqSells, setReqSells] = useState('');
+  const [reqPhone, setReqPhone] = useState('');
+  const [reqSubmitting, setReqSubmitting] = useState(false);
+  const [reqMsg, setReqMsg] = useState('');
+  const [reqErr, setReqErr] = useState('');
+
   useEffect(() => {
     if (!slugEditedManually) {
       setSlug(toSlug(shopName));
     }
   }, [shopName, slugEditedManually]);
 
-  // Debounced availability check against Supabase
   useEffect(() => {
     const clean = toSlug(slug);
     if (!clean) {
@@ -80,6 +109,13 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
     };
   }, [slug]);
 
+  const isFoodShop = shopType === 'Food' || shopType === 'Bakery';
+  const allFssaiChecked =
+    fssaiChecks.cleanKitchen &&
+    fssaiChecks.freshStock &&
+    fssaiChecks.expiryDate &&
+    fssaiChecks.noStale;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
@@ -87,7 +123,12 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
     const cleanName = shopName.trim();
     const cleanSlug = toSlug(slug);
     const digits = whatsapp10.replace(/\D/g, '');
+    const cleanInvite = inviteCode.trim().toUpperCase();
 
+    if (!cleanInvite) {
+      setFormError('Invite Code is required. No code? Tap "Request Invite" above.');
+      return;
+    }
     if (!cleanName) {
       setFormError('Please enter your Shop Name.');
       return;
@@ -108,13 +149,32 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
       setFormError('Admin password must be at least 6 characters.');
       return;
     }
+    if (isFoodShop && !allFssaiChecked) {
+      setFormError('Please tick all Food Safety / FSSAI checklist boxes.');
+      return;
+    }
+    if (!agreeTerms) {
+      setFormError('Please agree to MyShop Terms & Guidelines before creating your shop.');
+      return;
+    }
 
     setSubmitting(true);
+    const invCheck = await verifyInviteCode(cleanInvite);
+    if (!invCheck.valid) {
+      setSubmitting(false);
+      setFormError(invCheck.reason || 'Invalid invite code.');
+      return;
+    }
+
     const res = await createShopInSupabase({
       shopName: cleanName,
       slug: cleanSlug,
       whatsapp10: digits,
       password,
+      village: village.trim() || invCheck.village || '',
+      shopType,
+      fssaiNumber: fssaiNumber.trim(),
+      inviteCode: cleanInvite,
     });
     setSubmitting(false);
 
@@ -129,25 +189,55 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
     setCreatedSlug(res.slug);
   };
 
+  const handleRequestInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setReqErr('');
+    setReqMsg('');
+    const digits = reqPhone.replace(/\D/g, '');
+    if (!reqName.trim() || !reqVillage.trim() || !reqSells.trim()) {
+      setReqErr('Please fill Name, Village, and What you sell.');
+      return;
+    }
+    if (digits.length !== 10) {
+      setReqErr('Enter a valid 10-digit phone number.');
+      return;
+    }
+    setReqSubmitting(true);
+    const { error } = await submitInviteRequest({
+      name: reqName,
+      village: reqVillage,
+      whatTheySell: reqSells,
+      phone: digits,
+    });
+    setReqSubmitting(false);
+    if (error) {
+      setReqErr(error);
+      return;
+    }
+    setReqMsg('Invite request sent! An admin will review and reply on WhatsApp.');
+    setReqName('');
+    setReqVillage('');
+    setReqSells('');
+    setReqPhone('');
+  };
+
   if (createdSlug) {
-    const publicLink = `dominion-whatsapp-first.vercel.app/shop/${createdSlug}`;
+    const publicLink = `${window.location.origin}/shop/${createdSlug}`;
     const adminPath = `/shop/${createdSlug}/admin`;
 
     const handleCopy = async () => {
       try {
-        await navigator.clipboard.writeText(`https://${publicLink}`);
-        setCopiedLink(true);
-        window.setTimeout(() => setCopiedLink(false), 2000);
+        await navigator.clipboard.writeText(publicLink);
       } catch {
         const el = document.createElement('textarea');
-        el.value = `https://${publicLink}`;
+        el.value = publicLink;
         document.body.appendChild(el);
         el.select();
         document.execCommand('copy');
         document.body.removeChild(el);
-        setCopiedLink(true);
-        window.setTimeout(() => setCopiedLink(false), 2000);
       }
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2000);
     };
 
     return (
@@ -158,6 +248,10 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
           </div>
 
           <h1 className="text-2xl font-extrabold text-[#1F2937]">Shop Created!</h1>
+          <p className="text-xs font-medium text-[#57534E]">
+            Your shop starts in <strong>SETUP</strong> mode. Add products in Admin, then tap{' '}
+            <strong>Open Shop</strong> when ready.
+          </p>
 
           <div className="rounded-2xl bg-[#FAF7F2] p-4 border border-[#E6DFD3] text-left space-y-2 text-sm">
             <p className="font-semibold text-[#57534E]">Your link:</p>
@@ -170,7 +264,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
             <button
               type="button"
               onClick={() => void handleCopy()}
-              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#EFE9DF] px-4 text-base font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
+              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#EFE9DF] px-4 text-base font-bold text-[#1C1917] border border-[#DDD5C7]"
             >
               {copiedLink ? (
                 <>
@@ -188,7 +282,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
             <button
               type="button"
               onClick={() => onNavigate(adminPath)}
-              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
+              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm"
             >
               <span>Go to My Admin</span>
               <ArrowRight className="h-5 w-5" />
@@ -200,8 +294,8 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
   }
 
   return (
-    <main className="mx-auto w-full max-w-[440px] px-4 pt-6 pb-36 overflow-x-hidden">
-      <section className="rounded-3xl bg-white p-5 shadow-sm border border-[#E6DFD3]">
+    <main className="mx-auto w-full max-w-[440px] px-4 pt-4 pb-20 overflow-x-hidden">
+      <section className="rounded-3xl bg-white p-5 shadow-sm border border-[#E6DFD3] space-y-4">
         <div className="flex items-center gap-3">
           <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#15803D] border border-[#BBF7D0]">
             <Store className="h-6 w-6" />
@@ -211,148 +305,354 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
               Create Your Shop in 1 Minute
             </h1>
             <p className="text-xs font-medium text-[#57534E]">
-              Free WhatsApp-first shop for Nagaland businesses.
+              Invite-only &amp; fair for Nagaland sellers.
             </p>
           </div>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-3.5">
-          <div>
-            <label htmlFor="join-name" className="block text-sm font-semibold text-[#1F2937] mb-1">
-              Shop Name
-            </label>
-            <input
-              id="join-name"
-              type="text"
-              required
-              value={shopName}
-              onChange={(e) => setShopName(e.target.value)}
-              placeholder="e.g. Dimapur Fresh Mart"
-              className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
-            />
-          </div>
+        {/* Toggle: Have Invite Code vs Request Invite */}
+        <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#EFE9DF] p-1 border border-[#E6DFD3]">
+          <button
+            type="button"
+            onClick={() => setMode('create')}
+            className={`min-h-[44px] rounded-xl text-xs font-bold transition ${
+              mode === 'create'
+                ? 'bg-[#15803D] text-white shadow-sm'
+                : 'text-[#57534E] hover:text-[#1C1917]'
+            }`}
+          >
+            Have Invite Code
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('request')}
+            className={`min-h-[44px] rounded-xl text-xs font-bold transition ${
+              mode === 'request'
+                ? 'bg-[#15803D] text-white shadow-sm'
+                : 'text-[#57534E] hover:text-[#1C1917]'
+            }`}
+          >
+            Request Invite
+          </button>
+        </div>
 
-          <div>
-            <label htmlFor="join-slug" className="block text-sm font-semibold text-[#1F2937] mb-1">
-              Shop Slug (your shop link)
-            </label>
-            <input
-              id="join-slug"
-              type="text"
-              required
-              value={slug}
-              onChange={(e) => {
-                setSlugEditedManually(true);
-                setSlug(toSlug(e.target.value));
-              }}
-              placeholder="dimapur-fresh-mart"
-              className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
-            />
-            <p className="mt-1 text-xs text-[#57534E] break-all">
-              /shop/{slug || 'your-shop'}
-            </p>
-            {slugStatus === 'checking' && (
-              <p className="mt-1 text-xs font-medium text-[#57534E]">Checking availability...</p>
-            )}
-            {slugStatus === 'available' && (
-              <p className="mt-1 text-xs font-bold text-[#15803D]">Available!</p>
-            )}
-            {slugStatus === 'taken' && (
-              <p role="alert" className="mt-1 text-xs font-bold text-[#991B1B]">
-                Taken, try another
-              </p>
-            )}
-            {slugError && (
-              <p role="alert" className="mt-1 text-xs font-bold text-[#991B1B]">
-                {slugError}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label htmlFor="join-wa" className="block text-sm font-semibold text-[#1F2937] mb-1">
-              WhatsApp Number (10-digit Indian)
-            </label>
-            <div className="flex items-center gap-2">
-              <span className="inline-flex min-h-[48px] shrink-0 items-center rounded-xl bg-[#EFE9DF] px-3 text-base font-bold text-[#1C1917] border border-[#DDD5C7]">
-                +91
-              </span>
+        {mode === 'request' ? (
+          <form onSubmit={(e) => void handleRequestInvite(e)} className="space-y-3">
+            <div>
+              <label className="block text-sm font-semibold text-[#1F2937] mb-1">Your Name</label>
               <input
-                id="join-wa"
+                type="text"
+                required
+                value={reqName}
+                onChange={(e) => setReqName(e.target.value)}
+                placeholder="Full name"
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-[#1F2937] mb-1">
+                Village / Town
+              </label>
+              <input
+                type="text"
+                required
+                value={reqVillage}
+                onChange={(e) => setReqVillage(e.target.value)}
+                placeholder="e.g. Along, Kohima, Dimapur, Mokokchung, Mon"
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-[#1F2937] mb-1">
+                What do you sell?
+              </label>
+              <input
+                type="text"
+                required
+                value={reqSells}
+                onChange={(e) => setReqSells(e.target.value)}
+                placeholder="e.g. Homemade pickles, bakery, local veggies"
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-[#1F2937] mb-1">
+                Phone Number (10 digits)
+              </label>
+              <input
                 type="tel"
                 inputMode="numeric"
                 maxLength={10}
                 required
-                value={whatsapp10}
-                onChange={(e) => setWhatsapp10(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                value={reqPhone}
+                onChange={(e) => setReqPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                 placeholder="9862XXXXXX"
-                className="min-w-0 flex-1 min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
               />
             </div>
-          </div>
 
-          <div>
-            <label htmlFor="join-pass" className="block text-sm font-semibold text-[#1F2937] mb-1">
-              Admin Password (min 6 characters)
-            </label>
-            <div className="flex gap-2">
-              <input
-                id="join-pass"
-                type={showPassword ? 'text' : 'password'}
-                minLength={6}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Set your admin password"
-                className="min-w-0 flex-1 min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((s) => !s)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-xl bg-[#EFE9DF] text-[#1C1917] border border-[#DDD5C7]"
-              >
-                {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-              </button>
-            </div>
-          </div>
+            {reqErr && (
+              <p role="alert" className="rounded-xl bg-[#FEF2F2] px-3 py-2 text-xs font-bold text-[#991B1B] border border-[#FECACA]">
+                {reqErr}
+              </p>
+            )}
+            {reqMsg && (
+              <p className="rounded-xl bg-[#ECFDF5] px-3 py-2 text-xs font-bold text-[#15803D] border border-[#BBF7D0]">
+                {reqMsg}
+              </p>
+            )}
 
-          <div className="rounded-2xl bg-[#EFE9DF] px-4 py-3 border border-[#DDD5C7]">
-            <p className="text-xs font-semibold text-[#57534E]">Selected Plan</p>
-            <p className="text-sm font-extrabold text-[#1C1917]">Free (4 products)</p>
-          </div>
-
-          {formError && (
-            <p
-              role="alert"
-              className="rounded-xl bg-[#FEF2F2] px-3.5 py-2.5 text-sm font-bold text-[#991B1B] border border-[#FECACA]"
+            <button
+              type="submit"
+              disabled={reqSubmitting}
+              className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm disabled:opacity-60"
             >
-              {formError}
-            </p>
-          )}
+              {reqSubmitting ? 'Sending...' : 'Send Invite Request'}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
+            <div>
+              <label htmlFor="join-invite" className="block text-sm font-semibold text-[#1F2937] mb-1">
+                Invite Code
+              </label>
+              <input
+                id="join-invite"
+                type="text"
+                required
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                placeholder="e.g. ALONG-01 or KOHIMA-01"
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base font-bold text-[#1F2937]"
+              />
+            </div>
 
-          <button
-            type="submit"
-            disabled={submitting || slugStatus === 'taken'}
-            className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <span>{submitting ? 'Creating Shop...' : 'Create My Free Shop'}</span>
-            <ArrowRight className="h-5 w-5" />
-          </button>
-        </form>
+            <div>
+              <label htmlFor="join-name" className="block text-sm font-semibold text-[#1F2937] mb-1">
+                Shop Name
+              </label>
+              <input
+                id="join-name"
+                type="text"
+                required
+                value={shopName}
+                onChange={(e) => setShopName(e.target.value)}
+                placeholder="e.g. Dimapur Fresh Mart"
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="join-slug" className="block text-sm font-semibold text-[#1F2937] mb-1">
+                Shop Slug (your shop link)
+              </label>
+              <input
+                id="join-slug"
+                type="text"
+                required
+                value={slug}
+                onChange={(e) => {
+                  setSlugEditedManually(true);
+                  setSlug(toSlug(e.target.value));
+                }}
+                placeholder="dimapur-fresh-mart"
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
+              />
+              <p className="mt-1 text-xs text-[#57534E] break-all">
+                /shop/{slug || 'your-shop'}
+              </p>
+              {slugStatus === 'checking' && (
+                <p className="mt-1 text-xs font-medium text-[#57534E]">Checking availability...</p>
+              )}
+              {slugStatus === 'available' && (
+                <p className="mt-1 text-xs font-bold text-[#15803D]">Available!</p>
+              )}
+              {slugStatus === 'taken' && (
+                <p role="alert" className="mt-1 text-xs font-bold text-[#991B1B]">
+                  Taken, try another
+                </p>
+              )}
+              {slugError && (
+                <p role="alert" className="mt-1 text-xs font-bold text-[#991B1B]">
+                  {slugError}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="join-village" className="block text-sm font-semibold text-[#1F2937] mb-1">
+                Village / Town
+              </label>
+              <input
+                id="join-village"
+                type="text"
+                value={village}
+                onChange={(e) => setVillage(e.target.value)}
+                placeholder="e.g. Kohima, Along, Dimapur"
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="join-type" className="block text-sm font-semibold text-[#1F2937] mb-1">
+                Shop Type
+              </label>
+              <select
+                id="join-type"
+                value={shopType}
+                onChange={(e) => setShopType(e.target.value as ShopType)}
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
+              >
+                {SHOP_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {isFoodShop && (
+              <div className="rounded-2xl bg-[#FEF3C7] p-3.5 border border-[#FDE68A] space-y-2">
+                <p className="text-xs font-extrabold text-[#92400E]">
+                  Food Safety / FSSAI Checklist (required)
+                </p>
+                {[
+                  { key: 'cleanKitchen', label: 'Clean kitchen & safe storage' },
+                  { key: 'freshStock', label: 'Fresh stock prepared cleanly' },
+                  { key: 'expiryDate', label: 'Expiry / date on packet' },
+                  { key: 'noStale', label: 'No stale or spoiled food' },
+                ].map((c) => (
+                  <label key={c.key} className="flex items-center gap-2 text-xs font-semibold text-[#1F2937]">
+                    <input
+                      type="checkbox"
+                      checked={fssaiChecks[c.key as keyof typeof fssaiChecks]}
+                      onChange={(e) =>
+                        setFssaiChecks((prev) => ({ ...prev, [c.key]: e.target.checked }))
+                      }
+                      className="h-4 w-4 accent-[#15803D]"
+                    />
+                    <span>{c.label}</span>
+                  </label>
+                ))}
+                <input
+                  type="text"
+                  value={fssaiNumber}
+                  onChange={(e) => setFssaiNumber(e.target.value)}
+                  placeholder="FSSAI Number (optional — shows ✅ FSSAI badge)"
+                  className="w-full min-h-[44px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base text-[#1F2937]"
+                />
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="join-wa" className="block text-sm font-semibold text-[#1F2937] mb-1">
+                WhatsApp Number (10-digit Indian)
+              </label>
+              <div className="flex items-center gap-2">
+                <span className="inline-flex min-h-[48px] shrink-0 items-center rounded-xl bg-[#EFE9DF] px-3 text-base font-bold text-[#1C1917] border border-[#DDD5C7]">
+                  +91
+                </span>
+                <input
+                  id="join-wa"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  required
+                  value={whatsapp10}
+                  onChange={(e) => setWhatsapp10(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  placeholder="9862XXXXXX"
+                  className="min-w-0 flex-1 min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="join-pass" className="block text-sm font-semibold text-[#1F2937] mb-1">
+                Admin Password (min 6 characters)
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="join-pass"
+                  type={showPassword ? 'text' : 'password'}
+                  minLength={6}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Set your admin password"
+                  className="min-w-0 flex-1 min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((s) => !s)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-xl bg-[#EFE9DF] text-[#1C1917] border border-[#DDD5C7]"
+                >
+                  {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-[#EFE9DF] px-4 py-3 border border-[#DDD5C7]">
+              <p className="text-xs font-semibold text-[#57534E]">Selected Plan</p>
+              <p className="text-sm font-extrabold text-[#1C1917]">Free (4 products)</p>
+            </div>
+
+            <label className="flex items-start gap-2.5 rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3] text-xs font-semibold text-[#1F2937]">
+              <input
+                type="checkbox"
+                checked={agreeTerms}
+                onChange={(e) => setAgreeTerms(e.target.checked)}
+                className="mt-0.5 h-5 w-5 shrink-0 accent-[#15803D]"
+              />
+              <span>
+                I Agree to{' '}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/terms')}
+                  className="font-bold text-[#15803D] underline"
+                >
+                  MyShop Terms &amp; Banned Items Rules
+                </button>
+                .
+              </span>
+            </label>
+
+            {formError && (
+              <p
+                role="alert"
+                className="rounded-xl bg-[#FEF2F2] px-3.5 py-2.5 text-sm font-bold text-[#991B1B] border border-[#FECACA]"
+              >
+                {formError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting || slugStatus === 'taken'}
+              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <span>{submitting ? 'Creating Shop...' : 'Create My Free Shop'}</span>
+              <ArrowRight className="h-5 w-5" />
+            </button>
+          </form>
+        )}
 
         <button
           type="button"
           onClick={() => onNavigate('/')}
-          className="mt-3 inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#EFE9DF] px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
+          className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#EFE9DF] px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7]"
         >
           Back to Home
         </button>
       </section>
+
       <div className="mt-4">
         <DonateCard />
       </div>
-      <SiteFooter onJoinClick={() => onNavigate('/join')} />
+      <SiteFooter onJoinClick={() => onNavigate('/join')} onTermsClick={() => onNavigate('/terms')} />
     </main>
   );
 }

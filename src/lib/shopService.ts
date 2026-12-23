@@ -1,11 +1,17 @@
 import {
   BuyerOrderStatus,
   DbOrderRecord,
+  InviteCodeRecord,
+  InviteRequestRecord,
   OrderItemSummary,
   PLAN_LIMITS,
   PlanTier,
   ShopConfig,
   ShopItem,
+  ShopLifecycleStatus,
+  ShopReportRecord,
+  ShopType,
+  ShopWarningRecord,
 } from '../types';
 import { OfferType } from '../utils/pricing';
 import { isSupabaseConfigured, supabase } from './supabase';
@@ -158,6 +164,27 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
       custom_subdomain: asString(shopRow.custom_subdomain),
       donate_qr_url: asString(shopRow.donate_qr_url),
       donate_upi: asString(shopRow.donate_upi),
+      shop_status: (['SETUP', 'LIVE', 'LOCKED'].includes(asString(shopRow.shop_status).toUpperCase())
+        ? asString(shopRow.shop_status).toUpperCase()
+        : 'LIVE') as ShopLifecycleStatus,
+      open_time: asString(shopRow.open_time) || '09:00',
+      close_time: asString(shopRow.close_time) || '20:00',
+      closed_days: Array.isArray(shopRow.closed_days)
+        ? (shopRow.closed_days as string[])
+        : typeof shopRow.closed_days === 'string' && shopRow.closed_days.trim()
+        ? shopRow.closed_days.split(',').map((d) => d.trim()).filter(Boolean)
+        : [],
+      is_locked: Boolean(shopRow.is_locked),
+      locked_at: typeof shopRow.locked_at === 'string' ? shopRow.locked_at : null,
+      is_verified: Boolean(shopRow.is_verified),
+      village: asString(shopRow.village),
+      invite_code_used: asString(shopRow.invite_code_used),
+      shop_type: (['Food', 'General', 'Craft', 'Farm', 'Bakery'].includes(asString(shopRow.shop_type))
+        ? asString(shopRow.shop_type)
+        : 'General') as ShopType,
+      fssai_number: asString(shopRow.fssai_number),
+      watermark_enabled: Boolean(shopRow.watermark_enabled),
+      warning_count: Math.max(0, Number(shopRow.warning_count) || 0),
       plan: dbPlan,
       product_limit: enforcedLimit,
       items,
@@ -189,16 +216,15 @@ async function sha256Hex(input: string): Promise<string> {
 }
 
 /**
- * Checks admin password against `shops.password_hash` from Supabase.
- * Supports SHA-256 hex hashes (64 chars) via Web Crypto API, or direct match if plain text stored.
+ * Checks admin password strictly against `shops.password_hash` from Supabase.
+ * ZERO hardcoded fallback password in frontend bundle.
  */
 export async function verifyShopPassword(
   input: string,
-  storedHash: string | null,
-  fallbackPassword: string
+  storedHash: string | null
 ): Promise<boolean> {
-  if (!storedHash) {
-    return input === fallbackPassword;
+  if (!storedHash || !input) {
+    return false;
   }
   const trimmed = storedHash.trim();
   if (/^[a-f0-9]{64}$/i.test(trimmed)) {
@@ -255,6 +281,16 @@ export async function saveShopToSupabase(
     map_address: toNullable(config.map_address),
     donate_qr_url: toNullable(config.donate_qr_url),
     donate_upi: toNullable(config.donate_upi),
+    shop_status: config.shop_status,
+    open_time: config.open_time || '09:00',
+    close_time: config.close_time || '20:00',
+    closed_days: (config.closed_days || []).join(','),
+    is_locked: Boolean(config.is_locked),
+    locked_at: config.locked_at,
+    village: toNullable(config.village),
+    shop_type: config.shop_type,
+    fssai_number: toNullable(config.fssai_number),
+    watermark_enabled: Boolean(config.watermark_enabled),
   };
 
   if (newPassword && newPassword.trim().length > 0) {
@@ -398,12 +434,17 @@ export async function checkSlugAvailable(
 
 /**
  * Creates a new Free-plan shop in Supabase `shops` table.
+ * Includes anti-clone duplicate phone check & invite code validation.
  */
 export async function createShopInSupabase(params: {
   shopName: string;
   slug: string;
   whatsapp10: string;
   password: string;
+  village?: string;
+  shopType?: ShopType;
+  fssaiNumber?: string;
+  inviteCode?: string;
 }): Promise<{ ok: true; slug: string } | { ok: false; error: string }> {
   if (!isSupabaseConfigured || !supabase) {
     const message = 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.';
@@ -418,18 +459,76 @@ export async function createShopInSupabase(params: {
 
   const whatsappFull = `91${params.whatsapp10.replace(/\D/g, '').slice(-10)}`;
 
-  const { error } = await supabase.from('shops').insert({
+  // Anti-clone: block same phone creating a 2nd shop without admin approval
+  const { data: existingPhone } = await supabase
+    .from('shops')
+    .select('id, slug')
+    .eq('whatsapp', whatsappFull)
+    .maybeSingle();
+
+  if (existingPhone) {
+    return {
+      ok: false,
+      error:
+        'This WhatsApp number already has a shop. Contact admin if you need approval for a second shop.',
+    };
+  }
+
+  // Hash password with SHA-256 so plain text is not stored on new shops
+  const passwordHash = await sha256Hex(params.password);
+
+  let payload: Record<string, unknown> = {
     slug: cleanSlug,
     name: params.shopName.trim(),
     whatsapp: whatsappFull,
-    password_hash: params.password,
+    password_hash: passwordHash,
     plan: 'Free',
     is_active: true,
-  });
+    shop_status: 'SETUP',
+    is_verified: false,
+    village: params.village?.trim() || null,
+    shop_type: params.shopType || 'General',
+    fssai_number: params.fssaiNumber?.trim() || null,
+    invite_code_used: params.inviteCode?.trim().toUpperCase() || null,
+  };
 
-  if (error) {
-    console.error('[Supabase] Error creating shop:', error);
-    return { ok: false, error: error.message };
+  let lastError: { message: string } | null = null;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const { error } = await supabase.from('shops').insert(payload);
+    if (!error) {
+      lastError = null;
+      break;
+    }
+    const missingMatch = error.message.match(/Could not find the '([^']+)' column/i);
+    if (missingMatch && missingMatch[1] in payload) {
+      const next = { ...payload };
+      delete next[missingMatch[1]];
+      payload = next;
+      continue;
+    }
+    lastError = error;
+    break;
+  }
+
+  if (lastError) {
+    console.error('[Supabase] Error creating shop:', lastError);
+    return { ok: false, error: lastError.message };
+  }
+
+  // Increment invite code usage if table exists
+  if (params.inviteCode?.trim()) {
+    const cleanCode = params.inviteCode.trim().toUpperCase();
+    const { data: inv } = await supabase
+      .from('invite_codes')
+      .select('code, used_count')
+      .eq('code', cleanCode)
+      .maybeSingle<{ code: string; used_count: number }>();
+    if (inv) {
+      await supabase
+        .from('invite_codes')
+        .update({ used_count: (Number(inv.used_count) || 0) + 1 })
+        .eq('code', cleanCode);
+    }
   }
 
   return { ok: true, slug: cleanSlug };
@@ -824,26 +923,27 @@ export async function saveOwnerProfileSection(
 
 /**
  * ADMIN-ONLY password change: validates current password against Supabase before updating.
+ * Stores SHA-256 hash in password_hash.
  */
 export async function changeShopPassword(
   shopId: string,
   currentPassword: string,
   newPassword: string,
-  storedHash: string | null,
-  fallbackPassword: string
+  storedHash: string | null
 ): Promise<{ error: string | null }> {
   if (!isSupabaseConfigured || !supabase) {
     return { error: 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.' };
   }
 
-  const ok = await verifyShopPassword(currentPassword, storedHash, fallbackPassword);
+  const ok = await verifyShopPassword(currentPassword, storedHash);
   if (!ok) {
     return { error: 'Current password is wrong.' };
   }
 
+  const newHash = await sha256Hex(newPassword.trim());
   const { error } = await supabase
     .from('shops')
-    .update({ password_hash: newPassword.trim() })
+    .update({ password_hash: newHash })
     .eq('id', shopId);
 
   if (error) {
@@ -851,4 +951,227 @@ export async function changeShopPassword(
     return { error: error.message };
   }
   return { error: null };
+}
+
+/**
+ * Customer anti-scam guard: counts pending unconfirmed orders for a buyer phone.
+ * Limit: 3 pending unconfirmed orders per phone.
+ */
+export async function countPendingOrdersByPhone(phoneRaw: string): Promise<number> {
+  if (!isSupabaseConfigured || !supabase) return 0;
+  const phone10 = normalizePhone10(phoneRaw);
+  if (phone10.length !== 10) return 0;
+  const { count, error } = await supabase
+    .from('orders')
+    .select('id', { count: 'exact', head: true })
+    .eq('buyer_phone', phone10)
+    .in('status', ['Pending', 'Pending-Callback']);
+  if (error || typeof count !== 'number') return 0;
+  return count;
+}
+
+/**
+ * Invite code verification (fair invite-only onboarding).
+ */
+export async function verifyInviteCode(
+  codeRaw: string
+): Promise<{ valid: boolean; reason?: string; village?: string }> {
+  const code = codeRaw.trim().toUpperCase();
+  if (!code) return { valid: false, reason: 'Please enter an Invite Code or Request Invite.' };
+  if (!isSupabaseConfigured || !supabase) {
+    return { valid: false, reason: 'Supabase is not configured.' };
+  }
+
+  const { data, error } = await supabase
+    .from('invite_codes')
+    .select('code, village, max_uses, used_count, is_active')
+    .eq('code', code)
+    .maybeSingle<InviteCodeRecord>();
+
+  if (error) {
+    console.warn('[Supabase] invite_codes check error:', error.message);
+    return { valid: false, reason: 'Invite system not ready yet. Please use Request Invite.' };
+  }
+  if (!data) return { valid: false, reason: 'Invalid invite code. Request an invite below.' };
+  if (!data.is_active) return { valid: false, reason: 'This invite batch is paused.' };
+  if (data.used_count >= data.max_uses) {
+    return { valid: false, reason: 'This invite code has reached its usage limit.' };
+  }
+  return { valid: true, village: data.village };
+}
+
+export async function getInviteCodes(): Promise<InviteCodeRecord[]> {
+  if (!isSupabaseConfigured || !supabase) return [];
+  const { data, error } = await supabase
+    .from('invite_codes')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error || !Array.isArray(data)) return [];
+  return data as InviteCodeRecord[];
+}
+
+export async function createInviteCode(params: {
+  code: string;
+  village: string;
+  maxUses: number;
+  invitedBy?: string;
+}): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
+  const { error } = await supabase.from('invite_codes').insert({
+    code: params.code.trim().toUpperCase(),
+    village: params.village.trim(),
+    max_uses: Math.max(1, params.maxUses),
+    used_count: 0,
+    is_active: true,
+    invited_by: params.invitedBy || null,
+  });
+  return { error: error ? error.message : null };
+}
+
+export async function toggleInviteCodeActive(
+  code: string,
+  isActive: boolean
+): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
+  const { error } = await supabase
+    .from('invite_codes')
+    .update({ is_active: isActive })
+    .eq('code', code);
+  return { error: error ? error.message : null };
+}
+
+export async function submitInviteRequest(params: {
+  name: string;
+  village: string;
+  whatTheySell: string;
+  phone: string;
+}): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
+  const { error } = await supabase.from('invite_requests').insert({
+    name: params.name.trim(),
+    village: params.village.trim(),
+    what_they_sell: params.whatTheySell.trim(),
+    phone: normalizePhone10(params.phone),
+    status: 'Pending',
+  });
+  return { error: error ? error.message : null };
+}
+
+export async function getInviteRequests(): Promise<InviteRequestRecord[]> {
+  if (!isSupabaseConfigured || !supabase) return [];
+  const { data, error } = await supabase
+    .from('invite_requests')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error || !Array.isArray(data)) return [];
+  return data as InviteRequestRecord[];
+}
+
+export async function approveInviteRequest(
+  req: InviteRequestRecord
+): Promise<{ code?: string; error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
+  const prefix = (req.village || 'SHOP')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 6) || 'SHOP';
+  const code = `${prefix}-${Math.floor(10 + Math.random() * 90)}`;
+
+  const { error: invErr } = await createInviteCode({
+    code,
+    village: req.village,
+    maxUses: 1,
+    invitedBy: 'admin-approved',
+  });
+  if (invErr) return { error: invErr };
+
+  const { error: updErr } = await supabase
+    .from('invite_requests')
+    .update({ status: 'Approved', generated_code: code })
+    .eq('id', req.id);
+  if (updErr) return { error: updErr.message };
+
+  return { code, error: null };
+}
+
+export async function submitShopReport(params: {
+  shopId: string;
+  shopSlug: string;
+  reason: string;
+  reporterPhone?: string;
+}): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
+  const { error } = await supabase.from('shop_reports').insert({
+    shop_id: params.shopId,
+    shop_slug: params.shopSlug,
+    reason: params.reason.trim(),
+    reporter_phone: params.reporterPhone ? normalizePhone10(params.reporterPhone) : null,
+  });
+  return { error: error ? error.message : null };
+}
+
+export async function getShopReports(shopId: string): Promise<ShopReportRecord[]> {
+  if (!isSupabaseConfigured || !supabase) return [];
+  const { data, error } = await supabase
+    .from('shop_reports')
+    .select('*')
+    .eq('shop_id', shopId)
+    .order('created_at', { ascending: false });
+  if (error || !Array.isArray(data)) return [];
+  return data as ShopReportRecord[];
+}
+
+export async function getShopWarnings(shopId: string): Promise<ShopWarningRecord[]> {
+  if (!isSupabaseConfigured || !supabase) return [];
+  const { data, error } = await supabase
+    .from('shop_warnings')
+    .select('*')
+    .eq('shop_id', shopId)
+    .order('created_at', { ascending: false });
+  if (error || !Array.isArray(data)) return [];
+  return data as ShopWarningRecord[];
+}
+
+export async function addShopWarning(params: {
+  shopId: string;
+  reason: string;
+  severity: 'Warning' | 'Ban';
+  warnedBy?: string;
+}): Promise<{ error: string | null }> {
+  if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
+  const { error } = await supabase.from('shop_warnings').insert({
+    shop_id: params.shopId,
+    reason: params.reason.trim(),
+    severity: params.severity,
+    warned_by: params.warnedBy || 'Admin',
+  });
+  if (error) return { error: error.message };
+
+  // Auto-lock shop on Ban or >= 3 warnings
+  const warnings = await getShopWarnings(params.shopId);
+  const shouldLock = params.severity === 'Ban' || warnings.length >= 3;
+  if (shouldLock) {
+    await supabase
+      .from('shops')
+      .update({
+        is_locked: true,
+        locked_at: new Date().toISOString(),
+        shop_status: 'LOCKED',
+      })
+      .eq('id', params.shopId);
+  }
+  return { error: null };
+}
+
+/**
+ * Estimates total image payload bytes used by a shop's logo + products.
+ * Helps owners track the Supabase Free Tier budget (1GB storage / 500MB DB).
+ */
+export function estimateShopStorageBytes(config: ShopConfig): number {
+  const estimateStr = (s: string) => (s ? new Blob([s]).size : 0);
+  let total = estimateStr(config.shop_photo) + estimateStr(config.donate_qr_url);
+  for (const item of config.items) {
+    total += estimateStr(item.photo);
+  }
+  return total;
 }

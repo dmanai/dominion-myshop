@@ -19,6 +19,9 @@ export const PLAN_LIMITS: Record<PlanTier, number> = {
   Gold: 16,
 };
 
+export type ShopLifecycleStatus = 'SETUP' | 'LIVE' | 'LOCKED';
+export type ShopType = 'Food' | 'General' | 'Craft' | 'Farm' | 'Bakery';
+
 export interface ShopConfig {
   shop_name: string;
   town: string;
@@ -44,6 +47,19 @@ export interface ShopConfig {
   custom_subdomain: string;
   donate_qr_url: string;
   donate_upi: string;
+  shop_status: ShopLifecycleStatus;
+  open_time: string;
+  close_time: string;
+  closed_days: string[];
+  is_locked: boolean;
+  locked_at: string | null;
+  is_verified: boolean;
+  village: string;
+  invite_code_used: string;
+  shop_type: ShopType;
+  fssai_number: string;
+  watermark_enabled: boolean;
+  warning_count: number;
   plan: PlanTier;
   product_limit: number;
   items: ShopItem[];
@@ -120,5 +136,44 @@ export interface DbOrderRecord {
   items: OrderItemSummary[];
   total: number;
   status: BuyerOrderStatus;
+  created_at: string;
+}
+
+export interface InviteCodeRecord {
+  code: string;
+  village: string;
+  max_uses: number;
+  used_count: number;
+  is_active: boolean;
+  invited_by?: string | null;
+  created_at?: string;
+}
+
+export interface InviteRequestRecord {
+  id: string;
+  name: string;
+  village: string;
+  what_they_sell: string;
+  phone: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  generated_code?: string | null;
+  created_at?: string;
+}
+
+export interface ShopWarningRecord {
+  id: string;
+  shop_id: string;
+  reason: string;
+  severity: 'Warning' | 'Ban';
+  warned_by: string;
+  created_at: string;
+}
+
+export interface ShopReportRecord {
+  id: string;
+  shop_id: string;
+  shop_slug: string;
+  reason: string;
+  reporter_phone?: string | null;
   created_at: string;
 }

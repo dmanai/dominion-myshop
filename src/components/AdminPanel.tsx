@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Save,
   Settings,
+  ShieldAlert,
   ShoppingBag,
   Sparkles,
   Trash2,
@@ -22,8 +23,8 @@ import {
   User,
   Users,
 } from 'lucide-react';
-import { adminPassword } from '../config/shopConfig';
 import { verifyShopPassword } from '../lib/shopService';
+import { checkBannedItemContent } from '../utils/bannedItems';
 import {
   OrderSlipData,
   OrderStatus,
@@ -51,6 +52,7 @@ import { AdminOrdersTab } from './AdminOrdersTab';
 import { AdminDashboardTab } from './AdminDashboardTab';
 import { AdminCustomersTab } from './AdminCustomersTab';
 import { AdminProfileTab } from './AdminProfileTab';
+import { AdminSafetyTab } from './AdminSafetyTab';
 import { ShareShopButtons } from './ShareShopButtons';
 import { InstallAppButton } from './InstallAppButton';
 
@@ -71,7 +73,16 @@ interface AdminPanelProps {
   onGoToStorefront: () => void;
 }
 
-type AdminTab = 'dashboard' | 'manage' | 'orders' | 'customers' | 'profile' | 'slip' | 'status' | 'tracker';
+type AdminTab =
+  | 'dashboard'
+  | 'manage'
+  | 'orders'
+  | 'customers'
+  | 'profile'
+  | 'safety'
+  | 'slip'
+  | 'status'
+  | 'tracker';
 
 export function AdminPanel({
   config,
@@ -89,35 +100,11 @@ export function AdminPanel({
   onReset,
   onGoToStorefront,
 }: AdminPanelProps) {
-  const slugKey = (shopSlug || 'default').toLowerCase();
-  const sessionAuthKey = `myshop_admin_auth_${slugKey}`;
-  const sessionMinsKey = `myshop_admin_session_mins_${slugKey}`;
+  const [sessionMinutes, setSessionMinutes] = useState<number>(30);
 
-  const [sessionMinutes, setSessionMinutes] = useState<number>(() => {
-    try {
-      const saved = Number(localStorage.getItem(sessionMinsKey));
-      if ([5, 15, 30, 60].includes(saved)) return saved;
-    } catch {
-      // ignore storage errors
-    }
-    return 30;
-  });
-
-  // Never store plain password — store only { shop_slug, expires_at }
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    try {
-      const raw = localStorage.getItem(sessionAuthKey);
-      if (!raw) return false;
-      const parsed = JSON.parse(raw) as { shop_slug?: string; expires_at?: number };
-      return (
-        parsed?.shop_slug === slugKey &&
-        typeof parsed?.expires_at === 'number' &&
-        Date.now() < parsed.expires_at
-      );
-    } catch {
-      return false;
-    }
-  });
+  // Strict security: Admin auth is IN-MEMORY React state ONLY.
+  // Editing localStorage or sessionStorage CANNOT bypass the password gate.
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [passwordInput, setPasswordInput] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -146,7 +133,7 @@ export function AdminPanel({
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setCheckingAuth(true);
-    const ok = await verifyShopPassword(passwordInput, passwordHash, adminPassword);
+    const ok = await verifyShopPassword(passwordInput, passwordHash);
     setCheckingAuth(false);
     if (ok) {
       setIsAuthenticated(true);
@@ -154,17 +141,6 @@ export function AdminPanel({
       setPasswordInput('');
       const params = new URLSearchParams(window.location.search);
       setAdminTab(params.get('tab') === 'profile' ? 'profile' : 'dashboard');
-      try {
-        localStorage.setItem(
-          sessionAuthKey,
-          JSON.stringify({
-            shop_slug: slugKey,
-            expires_at: Date.now() + sessionMinutes * 60 * 1000,
-          })
-        );
-      } catch {
-        // ignore storage errors
-      }
     } else {
       setAuthError('Wrong password');
     }
@@ -175,29 +151,10 @@ export function AdminPanel({
     setPasswordInput('');
     setAuthError('');
     setExportPreview('');
-    try {
-      localStorage.removeItem(sessionAuthKey);
-    } catch {
-      // ignore storage errors
-    }
   };
 
   const handleSessionMinutesChange = (mins: number) => {
     setSessionMinutes(mins);
-    try {
-      localStorage.setItem(sessionMinsKey, String(mins));
-      if (isAuthenticated) {
-        localStorage.setItem(
-          sessionAuthKey,
-          JSON.stringify({
-            shop_slug: slugKey,
-            expires_at: Date.now() + mins * 60 * 1000,
-          })
-        );
-      }
-    } catch {
-      // ignore storage errors
-    }
   };
 
   const updateField = <K extends keyof ShopConfig>(key: K, value: ShopConfig[K]) => {
@@ -338,6 +295,17 @@ export function AdminPanel({
         const msg = prodCheck.error || `Image for ${item.name} is too big.`;
         setProductImageErrors((prev) => ({ ...prev, [item.id]: msg }));
         setSaveError(msg);
+        return;
+      }
+    }
+
+    // Banned items hard block before saving
+    for (const item of cleaned.items.slice(0, cleaned.product_limit)) {
+      const banned = checkBannedItemContent(item.name);
+      if (banned.blocked) {
+        setSaveError(
+          `Blocked: "${item.name}" contains banned keyword "${banned.matchedKeyword}". Endangered/wildlife/alcohol/drugs/tobacco are not allowed.`
+        );
         return;
       }
     }
@@ -490,6 +458,7 @@ export function AdminPanel({
     { id: 'orders', label: 'Orders', icon: ShoppingBag },
     { id: 'customers', label: 'Customers', icon: Users },
     { id: 'profile', label: 'My Profile', icon: User },
+    { id: 'safety', label: 'Safety', icon: ShieldAlert },
     { id: 'manage', label: 'Shop', icon: Settings },
     { id: 'slip', label: 'Slip', icon: FileImage },
     { id: 'status', label: 'Status', icon: Sparkles },
@@ -536,12 +505,38 @@ export function AdminPanel({
 
         {shopSlug && (
           <div className="mt-3 pt-3 border-t border-[#EFE9DF] space-y-2.5">
+            {/* Big Owner Lock Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                const nextLocked = !draft.is_locked;
+                const nextConfig: ShopConfig = {
+                  ...draft,
+                  is_locked: nextLocked,
+                  locked_at: nextLocked ? new Date().toISOString() : null,
+                  shop_status: nextLocked ? 'LOCKED' : 'LIVE',
+                };
+                setDraft(nextConfig);
+                void onSave(nextConfig);
+              }}
+              className={`inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl px-4 text-sm font-bold border transition ${
+                draft.is_locked
+                  ? 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
+                  : 'bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]'
+              }`}
+            >
+              {draft.is_locked
+                ? '🔴 Shop Locked - Tap to Unlock'
+                : '🟢 Shop Open - Tap to Lock'}
+            </button>
+
             <ShareShopButtons
               shopName={draft.shop_name || shopSlug}
               shopSlug={shopSlug}
               showLinkText
             />
-            <InstallAppButton />
+            {/* PWA install shown ONLY to verified sellers after login */}
+            {config.is_verified && <InstallAppButton />}
           </div>
         )}
       </header>
@@ -753,6 +748,92 @@ export function AdminPanel({
               {ownerLocMsg && (
                 <p className="text-xs font-semibold text-[#57534E]">{ownerLocMsg}</p>
               )}
+            </div>
+
+            <div className="rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3] space-y-2.5">
+              <span className="block text-sm font-bold text-[#1F2937]">
+                Shop Status &amp; Timings (LOCK &gt; TIMING &gt; SETUP)
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                {(['SETUP', 'LIVE'] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => updateField('shop_status', st)}
+                    className={`min-h-[44px] rounded-xl text-xs font-bold border ${
+                      draft.shop_status === st
+                        ? 'bg-[#15803D] text-white border-[#15803D]'
+                        : 'bg-[#EFE9DF] text-[#1C1917] border-[#DDD5C7]'
+                    }`}
+                  >
+                    {st === 'SETUP' ? 'Setup (Coming Soon)' : 'Open Shop (LIVE)'}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                    Open Time
+                  </label>
+                  <input
+                    type="time"
+                    value={draft.open_time}
+                    onChange={(e) => updateField('open_time', e.target.value)}
+                    className="w-full min-h-[44px] rounded-xl border border-[#DDD5C7] bg-white px-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                    Close Time
+                  </label>
+                  <input
+                    type="time"
+                    value={draft.close_time}
+                    onChange={(e) => updateField('close_time', e.target.value)}
+                    className="w-full min-h-[44px] rounded-xl border border-[#DDD5C7] bg-white px-2.5 text-sm"
+                  />
+                </div>
+              </div>
+              <div>
+                <span className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                  Closed Days
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => {
+                    const closed = draft.closed_days.includes(day);
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        onClick={() =>
+                          updateField(
+                            'closed_days',
+                            closed
+                              ? draft.closed_days.filter((d) => d !== day)
+                              : [...draft.closed_days, day]
+                          )
+                        }
+                        className={`min-h-[36px] rounded-lg px-2.5 text-xs font-bold border ${
+                          closed
+                            ? 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
+                            : 'bg-white text-[#57534E] border-[#DDD5C7]'
+                        }`}
+                      >
+                        {day}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <label className="flex items-center gap-2 pt-1 text-xs font-semibold text-[#1F2937]">
+                <input
+                  type="checkbox"
+                  checked={draft.watermark_enabled}
+                  onChange={(e) => updateField('watermark_enabled', e.target.checked)}
+                  className="h-4 w-4 accent-[#15803D]"
+                />
+                <span>Add shop name watermark on product images</span>
+              </label>
             </div>
 
             <div className="rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3] space-y-2">
@@ -1379,6 +1460,14 @@ export function AdminPanel({
           onSessionMinutesChange={handleSessionMinutesChange}
           onPasswordChanged={handleLogout}
           onLogoutAll={handleLogout}
+        />
+      )}
+
+      {adminTab === 'safety' && (
+        <AdminSafetyTab
+          shopId={shopId}
+          shopSlug={shopSlug || ''}
+          config={draft}
         />
       )}
 

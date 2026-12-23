@@ -12,7 +12,7 @@ import { MiniCatalog } from './components/MiniCatalog';
 import { AdminPanel } from './components/AdminPanel';
 import { JoinShopPage } from './components/JoinShopPage';
 import { TrackOrderPage } from './components/TrackOrderPage';
-import { InstallAppButton } from './components/InstallAppButton';
+import { TermsPage } from './components/TermsPage';
 import { getShopBySlug, saveShopToSupabase } from './lib/shopService';
 import { buildWhatsAppUrl } from './utils/whatsapp';
 import { SiteFooter } from './components/SiteFooter';
@@ -22,7 +22,7 @@ import { ShopFaq } from './components/ShopFaq';
 const TRACKER_STORAGE_KEY = 'wa_first_nagaland_tracker_v1';
 
 interface ParsedRoute {
-  mode: 'home' | 'shop' | 'admin' | 'join' | 'track';
+  mode: 'home' | 'shop' | 'admin' | 'join' | 'track' | 'terms';
   slug: string;
 }
 
@@ -33,6 +33,12 @@ function parseRoute(pathname: string): ParsedRoute {
   }
   if (clean === '/track') {
     return { mode: 'track', slug: '' };
+  }
+  if (clean === '/terms') {
+    return { mode: 'terms', slug: '' };
+  }
+  if (clean === '/config' || clean === '/settings') {
+    return { mode: 'home', slug: '' };
   }
   const shopAdminMatch = clean.match(/^\/shop\/([^/]+)\/admin$/i);
   if (shopAdminMatch) {
@@ -137,7 +143,9 @@ export function App() {
   }, [route.mode, route.slug]);
 
   useEffect(() => {
-    if (route.mode === 'join') {
+    if (route.mode === 'terms') {
+      document.title = 'Terms & Guidelines — MyShop';
+    } else if (route.mode === 'join') {
       document.title = 'Create Your Shop in 1 Minute — Dominion';
     } else if (route.mode === 'track') {
       document.title = 'Track Your Order — Dominion';
@@ -250,8 +258,6 @@ export function App() {
                 <span>Create Your Own Shop</span>
               </button>
 
-              <InstallAppButton />
-
               <button
                 type="button"
                 onClick={() => navigateTo('/track')}
@@ -265,9 +271,19 @@ export function App() {
 
           <SiteFooter
             onJoinClick={() => navigateTo('/join')}
+            onTermsClick={() => navigateTo('/terms')}
             onProfileClick={() => navigateTo('/join')}
           />
         </main>
+      </div>
+    );
+  }
+
+  if (route.mode === 'terms') {
+    return (
+      <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] pb-10 overflow-x-hidden">
+        <BrandBar onHomeClick={() => navigateTo('/')} />
+        <TermsPage onNavigate={navigateTo} />
       </div>
     );
   }
@@ -330,6 +346,7 @@ export function App() {
           </p>
           <SiteFooter
             onJoinClick={() => navigateTo('/join')}
+            onTermsClick={() => navigateTo('/terms')}
             onProfileClick={() => navigateTo('/join')}
           />
         </div>
@@ -407,14 +424,13 @@ export function App() {
               <PackageSearch className="h-4 w-4 text-[#15803D]" />
               <span>Track Your Order</span>
             </button>
-
-            <InstallAppButton />
           </div>
 
           <ShopFaq config={config} onTrackClick={() => navigateTo('/track')} />
 
           <SiteFooter
             onJoinClick={() => navigateTo('/join')}
+            onTermsClick={() => navigateTo('/terms')}
             adminHref={adminPath}
             onAdminClick={() => navigateTo(adminPath)}
             onProfileClick={() => navigateTo(`${adminPath}?tab=profile`)}

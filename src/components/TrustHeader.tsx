@@ -1,6 +1,7 @@
 import { Lock, MapPin, MessageCircle, ShieldCheck, Truck, Wallet } from 'lucide-react';
 import { ShopConfig } from '../types';
 import { buildWhatsAppUrl } from '../utils/whatsapp';
+import { evaluateShopAvailability } from '../utils/shopTiming';
 import { SafeImage } from './SafeImage';
 import { ShareShopButtons } from './ShareShopButtons';
 
@@ -11,6 +12,7 @@ interface TrustHeaderProps {
 }
 
 export function TrustHeader({ config, shopSlug, onAdminClick }: TrustHeaderProps) {
+  const availability = evaluateShopAvailability(config);
   const chatUrl = buildWhatsAppUrl(
     config.whatsapp_number,
     `Hello ${config.shop_name}! I have a question about your shop.`
@@ -25,9 +27,18 @@ export function TrustHeader({ config, shopSlug, onAdminClick }: TrustHeaderProps
 
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
-            <div className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-xs font-semibold text-[#15803D] border border-[#BBF7D0]">
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-              <span>Direct WhatsApp Shop</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {config.is_verified && (
+                <div className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-xs font-semibold text-[#15803D] border border-[#BBF7D0]">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                  <span>✅ Verified Seller</span>
+                </div>
+              )}
+              {config.fssai_number && (
+                <div className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-bold text-[#92400E] border border-[#FDE68A]">
+                  <span>✅ FSSAI</span>
+                </div>
+              )}
             </div>
 
             {onAdminClick && (
@@ -49,6 +60,21 @@ export function TrustHeader({ config, shopSlug, onAdminClick }: TrustHeaderProps
           <h1 className="mt-1 text-xl font-extrabold leading-tight text-[#1F2937] break-words">
             {config.shop_name}
           </h1>
+
+          {/* Live Shop Status / Timing / Lock badge */}
+          <div className="mt-1.5">
+            <span
+              className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold border ${
+                availability.state === 'OPEN'
+                  ? 'bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]'
+                  : availability.state === 'SETUP'
+                  ? 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]'
+                  : 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
+              }`}
+            >
+              {availability.badgeText}
+            </span>
+          </div>
 
           {(config.town || (config.map_lat !== null && config.map_lng !== null) || config.map_address) && (
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-medium text-[#57534E]">

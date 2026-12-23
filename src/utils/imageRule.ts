@@ -1,7 +1,8 @@
-export const MAX_IMAGE_BYTES = 300 * 1024; // 300KB target
+// Supabase Free Tier budget: target max 150-200KB per uploaded image (300-500 shops)
+export const MAX_IMAGE_BYTES = 180 * 1024;
 export const MAX_IMAGE_WIDTH = 800;
 
-export const IMAGE_HELPER_TEXT = 'Auto-compressed to < 300KB (JPG, max 800px)';
+export const IMAGE_HELPER_TEXT = 'Auto-compressed to < 180KB (JPG, max 800px)';
 
 export interface ImageCheckResult {
   ok: boolean;
@@ -18,8 +19,8 @@ function estimateDataUrlBytes(dataUrl: string): number {
 }
 
 /**
- * Auto-compresses ANY uploaded image in-browser to max 800px wide, JPEG 0.7 -> 0.5 -> 0.35
- * (and reduces dimensions if still over 300KB) so sellers NEVER see "Image too big".
+ * Auto-compresses ANY uploaded image in-browser to max 800px wide,
+ * targeting 150-180KB JPEG so 300-500 shops fit inside Supabase Free Tier.
  */
 export async function processImageUpload(file: File): Promise<ImageCheckResult> {
   if (!file.type.startsWith('image/')) {
@@ -36,7 +37,7 @@ export async function processImageUpload(file: File): Promise<ImageCheckResult> 
     });
     URL.revokeObjectURL(objectUrl);
 
-    const qualities = [0.7, 0.5, 0.35, 0.25];
+    const qualities = [0.7, 0.55, 0.4, 0.28];
     let maxW = MAX_IMAGE_WIDTH;
     let finalUrl = '';
     let finalBytes = 0;
@@ -54,7 +55,6 @@ export async function processImageUpload(file: File): Promise<ImageCheckResult> 
         return { ok: false, error: 'Canvas compression not supported on this device.' };
       }
 
-      // Fill white background before JPEG encode so transparent PNGs stay clean
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, targetW, targetH);
       ctx.drawImage(img, 0, 0, targetW, targetH);
@@ -62,11 +62,11 @@ export async function processImageUpload(file: File): Promise<ImageCheckResult> 
       for (const q of qualities) {
         finalUrl = canvas.toDataURL('image/jpeg', q);
         finalBytes = estimateDataUrlBytes(finalUrl);
-        if (finalBytes < MAX_IMAGE_BYTES) {
+        if (finalBytes <= MAX_IMAGE_BYTES) {
           return { ok: true, dataUrl: finalUrl, sizeBytes: finalBytes };
         }
       }
-      maxW = Math.round(maxW * 0.7);
+      maxW = Math.round(maxW * 0.72);
     }
 
     return { ok: true, dataUrl: finalUrl, sizeBytes: finalBytes };
@@ -78,9 +78,6 @@ export async function processImageUpload(file: File): Promise<ImageCheckResult> 
   }
 }
 
-/**
- * URL check kept non-blocking so sellers are never shown "Image too big".
- */
 export async function checkImageUrlSize(rawUrl: string): Promise<ImageCheckResult> {
   const url = rawUrl.trim();
   if (!url) return { ok: true };

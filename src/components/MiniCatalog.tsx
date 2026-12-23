@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   CheckCircle2,
+  Flag,
   MapPin,
   MessageCircle,
   PackageSearch,
@@ -8,10 +9,15 @@ import {
   Share2,
   X,
 } from 'lucide-react';
-import { createOrderInSupabase } from '../lib/shopService';
+import {
+  countPendingOrdersByPhone,
+  createOrderInSupabase,
+  submitShopReport,
+} from '../lib/shopService';
 import { PLAN_LIMITS, ShopConfig, ShopItem } from '../types';
 import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
 import { computeDiscountedPrice } from '../utils/pricing';
+import { evaluateShopAvailability } from '../utils/shopTiming';
 import { SafeImage } from './SafeImage';
 import { buildPublicShopUrl } from './ShareShopButtons';
 
@@ -32,10 +38,15 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
   const effectiveLimit = config.product_limit || PLAN_LIMITS[config.plan] || PLAN_LIMITS.Free;
   const visibleItems = config.items.slice(0, effectiveLimit);
   const inStockCount = visibleItems.filter((item) => item.in_stock).length;
+  const availability = evaluateShopAvailability(config);
 
   const canPickup = config.pickup_available;
   const canDelivery = config.delivery_available;
   const defaultMode: 'Pickup' | 'Delivery' = canDelivery ? 'Delivery' : 'Pickup';
+
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState('');
+  const [reportMsg, setReportMsg] = useState('');
 
   const [orderingItem, setOrderingItem] = useState<ShopItem | null>(null);
   const [fulfilmentMode, setFulfilmentMode] = useState<'Pickup' | 'Delivery'>(defaultMode);
@@ -133,11 +144,27 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
       return;
     }
 
+    // Customer anti-scam guard: limit 3 pending unconfirmed orders per phone
+    const pendingCount = await countPendingOrdersByPhone(digits);
+    if (pendingCount >= 3) {
+      setOrderError(
+        'You already have 3 pending unconfirmed orders. Please wait for the shop owner to confirm them first.'
+      );
+      return;
+    }
+
+    // Re-derive price strictly from sliced shop config (prevents DevTools price tampering)
+    const authoritativeItem = visibleItems.find((i) => i.id === orderingItem.id);
+    if (!authoritativeItem) {
+      setOrderError('This product is no longer available.');
+      return;
+    }
+
     const safeQty = Math.max(1, qty);
     const pricing = computeDiscountedPrice(
-      orderingItem.price,
-      orderingItem.offer_type,
-      orderingItem.offer_value
+      authoritativeItem.price,
+      authoritativeItem.offer_type,
+      authoritativeItem.offer_value
     );
     const subtotal = pricing.finalPrice * safeQty;
     const deliveryFee = computeDeliveryFee(subtotal);
@@ -249,8 +276,16 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
                   isOutOfStock ? 'opacity-60 grayscale-[20%]' : ''
                 }`}
               >
-                <div className="relative aspect-[5/4] w-full overflow-hidden rounded-xl bg-[#ECFDF5]">
+                <div
+                  className="relative aspect-[5/4] w-full overflow-hidden rounded-xl bg-[#ECFDF5] select-none"
+                  onContextMenu={config.watermark_enabled ? (e) => e.preventDefault() : undefined}
+                >
                   <SafeImage src={item.photo} alt={item.name} kind="product" />
+                  {config.watermark_enabled && (
+                    <span className="pointer-events-none absolute inset-0 flex items-center justify-center rotate-[-18deg] text-sm font-extrabold tracking-wide text-[#15803D]/35">
+                      {config.shop_name}
+                    </span>
+                  )}
                   <span
                     className={`absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold shadow-sm border ${
                       isOutOfStock
@@ -312,7 +347,19 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
                   )}
 
                   <div className="mt-auto pt-2.5 flex gap-1.5">
-                    {!isOutOfStock ? (
+                    {!availability.canOrder ? (
+                      <a
+                        href={buildWhatsAppUrl(
+                          config.whatsapp_number,
+                          `Hello ${config.shop_name}, please notify me when your shop opens for ${item.name}.`
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-w-0 flex-1 min-h-[48px] items-center justify-center gap-1 rounded-xl bg-[#EFE9DF] px-2 py-2 text-[11px] font-bold leading-tight text-[#1C1917] border border-[#DDD5C7]"
+                      >
+                        <span>Notify Me</span>
+                      </a>
+                    ) : !isOutOfStock ? (
                       <button
                         type="button"
                         onClick={() => openOrderForm(item)}
@@ -347,6 +394,54 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
               </article>
             );
           })}
+        </div>
+      )}
+
+      {/* Report this shop */}
+      <div className="flex justify-end pt-1">
+        <button
+          type="button"
+          onClick={() => {
+            setReportOpen((o) => !o);
+            setReportMsg('');
+          }}
+          className="inline-flex min-h-[40px] items-center gap-1 rounded-xl px-3 text-xs font-semibold text-[#78716C] hover:text-[#991B1B]"
+        >
+          <Flag className="h-3.5 w-3.5" />
+          <span>Report this shop</span>
+        </button>
+      </div>
+
+      {reportOpen && (
+        <div className="rounded-2xl bg-white p-4 border border-[#FECACA] space-y-2.5">
+          <p className="text-xs font-extrabold text-[#991B1B]">Report {config.shop_name}</p>
+          <textarea
+            rows={2}
+            value={reportReason}
+            onChange={(e) => setReportReason(e.target.value)}
+            placeholder="Describe issue (fake order, banned item, expired food, scam...)"
+            className="w-full rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3 py-2 text-base text-[#1F2937]"
+          />
+          <button
+            type="button"
+            onClick={async () => {
+              if (!shopId || !reportReason.trim()) return;
+              const { error } = await submitShopReport({
+                shopId,
+                shopSlug,
+                reason: reportReason,
+              });
+              if (error) setReportMsg(error);
+              else {
+                setReportReason('');
+                setReportMsg('Report sent to Admin for review.');
+              }
+            }}
+            className="inline-flex w-full min-h-[44px] items-center justify-center rounded-xl bg-[#991B1B] px-4 text-xs font-bold text-white"
+          >
+            Submit Report
+          </button>
+          {reportMsg && <p className="text-xs font-bold text-[#15803D]">{reportMsg}</p>}
         </div>
       )}
 
@@ -585,6 +680,54 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick }: MiniCata
               </form>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Report this shop */}
+      <div className="flex justify-end pt-1">
+        <button
+          type="button"
+          onClick={() => {
+            setReportOpen((o) => !o);
+            setReportMsg('');
+          }}
+          className="inline-flex min-h-[40px] items-center gap-1 rounded-xl px-3 text-xs font-semibold text-[#78716C] hover:text-[#991B1B]"
+        >
+          <Flag className="h-3.5 w-3.5" />
+          <span>Report this shop</span>
+        </button>
+      </div>
+
+      {reportOpen && (
+        <div className="rounded-2xl bg-white p-4 border border-[#FECACA] space-y-2.5">
+          <p className="text-xs font-extrabold text-[#991B1B]">Report {config.shop_name}</p>
+          <textarea
+            rows={2}
+            value={reportReason}
+            onChange={(e) => setReportReason(e.target.value)}
+            placeholder="Describe issue (fake order, banned item, expired food, scam...)"
+            className="w-full rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3 py-2 text-base text-[#1F2937]"
+          />
+          <button
+            type="button"
+            onClick={async () => {
+              if (!shopId || !reportReason.trim()) return;
+              const { error } = await submitShopReport({
+                shopId,
+                shopSlug,
+                reason: reportReason,
+              });
+              if (error) setReportMsg(error);
+              else {
+                setReportReason('');
+                setReportMsg('Report sent to Admin for review.');
+              }
+            }}
+            className="inline-flex w-full min-h-[44px] items-center justify-center rounded-xl bg-[#991B1B] px-4 text-xs font-bold text-white"
+          >
+            Submit Report
+          </button>
+          {reportMsg && <p className="text-xs font-bold text-[#15803D]">{reportMsg}</p>}
         </div>
       )}
     </section>

@@ -1,11 +1,8 @@
 import { ShopConfig } from '../types';
 
-/** Admin login password fallback (used only if shops.password_hash is empty). */
-export const adminPassword = 'dominion123';
-
 /**
- * Empty base shape only — ZERO hardcoded demo shop or product data.
- * All shops and products are loaded strictly from Supabase.
+ * Empty base shape only — ZERO hardcoded passwords, ZERO hardcoded demo shops or products.
+ * All shops, products, and password hashes are loaded strictly from Supabase.
  */
 export const CONFIG: ShopConfig = {
   shop_name: '',
@@ -31,6 +28,19 @@ export const CONFIG: ShopConfig = {
   custom_subdomain: '',
   donate_qr_url: '',
   donate_upi: '',
+  shop_status: 'LIVE',
+  open_time: '09:00',
+  close_time: '20:00',
+  closed_days: [],
+  is_locked: false,
+  locked_at: null,
+  is_verified: false,
+  village: '',
+  invite_code_used: '',
+  shop_type: 'General',
+  fssai_number: '',
+  watermark_enabled: false,
+  warning_count: 0,
   plan: 'Free',
   product_limit: 4,
   items: [],

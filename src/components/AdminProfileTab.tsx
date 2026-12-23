@@ -10,7 +10,6 @@ import {
   Save,
   User,
 } from 'lucide-react';
-import { adminPassword } from '../config/shopConfig';
 import {
   OwnerProfileData,
   changeShopPassword,
@@ -144,8 +143,7 @@ export function AdminProfileTab({
       shopId,
       currPass,
       newPass,
-      passwordHash,
-      adminPassword
+      passwordHash
     );
     if (error) {
       setError('pass', error);

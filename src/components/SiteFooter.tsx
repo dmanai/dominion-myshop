@@ -3,6 +3,7 @@ import { FOOTER_COPYRIGHT } from '../utils/shopUrl';
 
 interface SiteFooterProps {
   onJoinClick?: () => void;
+  onTermsClick?: () => void;
   adminHref?: string;
   onAdminClick?: () => void;
   onProfileClick?: () => void;
@@ -10,6 +11,7 @@ interface SiteFooterProps {
 
 export function SiteFooter({
   onJoinClick,
+  onTermsClick,
   adminHref,
   onAdminClick,
   onProfileClick,
@@ -67,6 +69,15 @@ export function SiteFooter({
           </p>
         </div>
         <div className="flex items-center gap-1 shrink-0">
+          {onTermsClick && (
+            <button
+              type="button"
+              onClick={onTermsClick}
+              className="no-print inline-flex min-h-[44px] items-center justify-center rounded-lg px-2 text-xs font-medium text-[#78716C] hover:text-[#1F2937] transition"
+            >
+              Terms
+            </button>
+          )}
           {onProfileClick && (
             <button
               type="button"
