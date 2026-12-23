@@ -557,6 +557,35 @@ export async function createShopInSupabase(params: {
   // Hash password with SHA-256 so plain text is not stored on new shops
   const passwordHash = await sha256Hex(params.password);
 
+  // Preferred secure path: atomic RPC (keeps direct anon INSERT on `shops` blocked)
+  if (params.inviteCode?.trim()) {
+    try {
+      const { data: rpcData, error: rpcErr } = await supabase.rpc('create_shop_with_invite', {
+        p_slug: cleanSlug,
+        p_name: params.shopName.trim(),
+        p_whatsapp: whatsappFull,
+        p_password_hash: passwordHash,
+        p_invite_code: params.inviteCode.trim().toUpperCase(),
+        p_village: params.village?.trim() || 'Chumoukedima',
+        p_shop_type: params.shopType || 'General',
+        p_fssai_number: params.fssaiNumber?.trim() || null,
+        p_shop_photo: params.shopPhoto?.trim() || null,
+      });
+
+      if (!rpcErr && rpcData && typeof rpcData === 'object') {
+        const res = rpcData as { ok?: boolean; slug?: string; error?: string };
+        if (res.ok) {
+          return { ok: true, slug: res.slug || cleanSlug };
+        }
+        if (res.error) {
+          return { ok: false, error: res.error };
+        }
+      }
+    } catch {
+      // RPC not yet deployed in Supabase — report explicit error below
+    }
+  }
+
   let payload: Record<string, unknown> = {
     slug: cleanSlug,
     name: params.shopName.trim(),
