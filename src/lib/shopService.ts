@@ -557,91 +557,48 @@ export async function createShopInSupabase(params: {
   // Hash password with SHA-256 so plain text is not stored on new shops
   const passwordHash = await sha256Hex(params.password);
 
-  // Preferred secure path: atomic RPC (keeps direct anon INSERT on `shops` blocked)
-  if (params.inviteCode?.trim()) {
-    try {
-      const { data: rpcData, error: rpcErr } = await supabase.rpc('create_shop_with_invite', {
-        p_slug: cleanSlug,
-        p_name: params.shopName.trim(),
-        p_whatsapp: whatsappFull,
-        p_password_hash: passwordHash,
-        p_invite_code: params.inviteCode.trim().toUpperCase(),
-        p_village: params.village?.trim() || 'Chumoukedima',
-        p_shop_type: params.shopType || 'General',
-        p_fssai_number: params.fssaiNumber?.trim() || null,
-        p_shop_photo: params.shopPhoto?.trim() || null,
-      });
+  // Strict security: verify invite code & create shop atomically ONLY through create_shop_with_invite RPC.
+  // NEVER query invite_codes directly via anon SELECT or insert directly into shops.
+  const cleanInviteCode = params.inviteCode?.trim().toUpperCase() || '';
+  if (!cleanInviteCode) {
+    return {
+      ok: false,
+      error: 'Invite Code is required. No code? Tap "Request Invite" to get one.',
+    };
+  }
 
-      if (!rpcErr && rpcData && typeof rpcData === 'object') {
-        const res = rpcData as { ok?: boolean; slug?: string; error?: string };
-        if (res.ok) {
-          return { ok: true, slug: res.slug || cleanSlug };
-        }
-        if (res.error) {
-          return { ok: false, error: res.error };
-        }
+  try {
+    const { data: rpcData, error: rpcErr } = await supabase.rpc('create_shop_with_invite', {
+      p_slug: cleanSlug,
+      p_name: params.shopName.trim(),
+      p_whatsapp: whatsappFull,
+      p_password_hash: passwordHash,
+      p_invite_code: cleanInviteCode,
+      p_village: params.village?.trim() || 'Chumoukedima',
+      p_shop_type: params.shopType || 'General',
+      p_fssai_number: params.fssaiNumber?.trim() || null,
+      p_shop_photo: params.shopPhoto?.trim() || null,
+    });
+
+    if (rpcErr) {
+      return { ok: false, error: rpcErr.message || 'Could not verify invite code or create shop.' };
+    }
+
+    if (rpcData && typeof rpcData === 'object') {
+      const res = rpcData as { ok?: boolean; slug?: string; error?: string };
+      if (res.ok) {
+        return { ok: true, slug: res.slug || cleanSlug };
       }
-    } catch {
-      // RPC not yet deployed in Supabase — report explicit error below
+      if (res.error) {
+        return { ok: false, error: res.error };
+      }
     }
+
+    return { ok: false, error: 'Could not verify invite code. Please check your code and try again.' };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Invite verification failed.';
+    return { ok: false, error: message };
   }
-
-  let payload: Record<string, unknown> = {
-    slug: cleanSlug,
-    name: params.shopName.trim(),
-    whatsapp: whatsappFull,
-    password_hash: passwordHash,
-    plan: 'Free',
-    is_active: true,
-    shop_status: 'SETUP',
-    is_verified: false,
-    village: params.village?.trim() || null,
-    shop_type: params.shopType || 'General',
-    fssai_number: params.fssaiNumber?.trim() || null,
-    invite_code_used: params.inviteCode?.trim().toUpperCase() || null,
-    shop_photo: params.shopPhoto?.trim() || null,
-  };
-
-  let lastError: { message: string } | null = null;
-  for (let attempt = 0; attempt < 6; attempt++) {
-    const { error } = await supabase.from('shops').insert(payload);
-    if (!error) {
-      lastError = null;
-      break;
-    }
-    const missingMatch = error.message.match(/Could not find the '([^']+)' column/i);
-    if (missingMatch && missingMatch[1] in payload) {
-      const next = { ...payload };
-      delete next[missingMatch[1]];
-      payload = next;
-      continue;
-    }
-    lastError = error;
-    break;
-  }
-
-  if (lastError) {
-    console.error('[Supabase] Error creating shop:', lastError);
-    return { ok: false, error: lastError.message };
-  }
-
-  // Increment invite code usage if table exists
-  if (params.inviteCode?.trim()) {
-    const cleanCode = params.inviteCode.trim().toUpperCase();
-    const { data: inv } = await supabase
-      .from('invite_codes')
-      .select('code, used_count')
-      .eq('code', cleanCode)
-      .maybeSingle<{ code: string; used_count: number }>();
-    if (inv) {
-      await supabase
-        .from('invite_codes')
-        .update({ used_count: (Number(inv.used_count) || 0) + 1 })
-        .eq('code', cleanCode);
-    }
-  }
-
-  return { ok: true, slug: cleanSlug };
 }
 
 export function generateOrderCode(slug: string): string {
@@ -1221,16 +1178,25 @@ export async function submitInviteRequest(params: {
   village: string;
   whatTheySell: string;
   phone: string;
-}): Promise<{ error: string | null }> {
-  if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
+}): Promise<{ requestId: string; error: string | null }> {
+  const clientRequestId =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+  if (!isSupabaseConfigured || !supabase) {
+    return { requestId: clientRequestId, error: 'Supabase not configured.' };
+  }
   const { error } = await supabase.from('invite_requests').insert({
     name: params.name.trim(),
     village: params.village.trim(),
     what_they_sell: params.whatTheySell.trim(),
     phone: normalizePhone10(params.phone),
-    status: 'Pending',
+    status: 'PENDING',
   });
-  return { error: error ? error.message : null };
+  return {
+    requestId: clientRequestId.replace(/-/g, '').slice(0, 8).toUpperCase(),
+    error: error ? error.message : null,
+  };
 }
 
 export async function getInviteRequests(): Promise<InviteRequestRecord[]> {

@@ -14,7 +14,6 @@ import {
   checkSlugAvailable,
   createShopInSupabase,
   submitInviteRequest,
-  verifyInviteCode,
 } from '../lib/shopService';
 import { ShopType } from '../types';
 import { ADMIN_WHATSAPP } from '../config/shopConfig';
@@ -40,10 +39,35 @@ function toSlug(raw: string): string {
 const SHOP_TYPES: ShopType[] = ['General', 'Food', 'Bakery', 'Farm', 'Craft'];
 
 export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
-  const [mode, setMode] = useState<'create' | 'request'>('create');
+  const [mode, setMode] = useState<'create' | 'request'>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('code')?.trim()) return 'create';
+      if (params.get('mode')?.trim().toLowerCase() === 'request') return 'request';
+    } catch {
+      // ignore
+    }
+    return 'create';
+  });
 
   // Create Shop fields
-  const [inviteCode, setInviteCode] = useState('');
+  const [inviteCode, setInviteCode] = useState(() => {
+    try {
+      const raw = new URLSearchParams(window.location.search).get('code') || '';
+      return raw.trim().toUpperCase();
+    } catch {
+      return '';
+    }
+  });
+  const [appliedUrlCode, setAppliedUrlCode] = useState<string | null>(() => {
+    try {
+      const raw = new URLSearchParams(window.location.search).get('code') || '';
+      const clean = raw.trim().toUpperCase();
+      return clean || null;
+    } catch {
+      return null;
+    }
+  });
   const [shopName, setShopName] = useState('');
   const [shopPhoto, setShopPhoto] = useState('');
   const [photoError, setPhotoError] = useState('');
@@ -73,6 +97,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
   const [copiedLink, setCopiedLink] = useState(false);
 
   // Request Invite fields
+  const [reqShopName, setReqShopName] = useState('');
   const [reqName, setReqName] = useState('');
   const [reqVillage, setReqVillage] = useState('');
   const [reqSells, setReqSells] = useState('');
@@ -185,19 +210,12 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
     }
 
     setSubmitting(true);
-    const invCheck = await verifyInviteCode(cleanInvite);
-    if (!invCheck.valid) {
-      setSubmitting(false);
-      setFormError(invCheck.reason || 'Invalid invite code.');
-      return;
-    }
-
     const res = await createShopInSupabase({
       shopName: cleanName,
       slug: cleanSlug,
       whatsapp10: digits,
       password,
-      village: village.trim() || invCheck.village || '',
+      village: village.trim() || 'Chumoukedima',
       shopType,
       fssaiNumber: fssaiNumber.trim(),
       inviteCode: cleanInvite,
@@ -221,19 +239,22 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
     setReqErr('');
     setReqSuccess(false);
     const digits = reqPhone.replace(/\D/g, '');
-    if (!reqName.trim() || !reqVillage.trim() || !reqSells.trim()) {
-      setReqErr('Please fill Name, Village, and What you sell.');
+    if (!reqShopName.trim() || !reqName.trim() || !reqVillage.trim() || !reqSells.trim()) {
+      setReqErr('Please fill Shop Name, Category, Town/Area, and Owner Name.');
       return;
     }
     if (digits.length !== 10) {
-      setReqErr('Enter a valid 10-digit phone number.');
+      setReqErr('Enter a valid 10-digit WhatsApp number.');
       return;
     }
     setReqSubmitting(true);
-    const { error } = await submitInviteRequest({
-      name: reqName,
-      village: reqVillage,
-      whatTheySell: reqSells,
+    const cleanTown = reqVillage.trim();
+    const cleanCategory = reqSells.trim();
+    const combinedName = `${reqShopName.trim()} (${reqName.trim()})`;
+    const { requestId, error } = await submitInviteRequest({
+      name: combinedName,
+      village: cleanTown,
+      whatTheySell: cleanCategory,
       phone: digits,
     });
     setReqSubmitting(false);
@@ -241,6 +262,20 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
       setReqErr(error);
       return;
     }
+
+    // Non-blocking sanitized HQ Telegram Radar (ZERO owner name, phone, or invite code)
+    void fetch('https://hq.hornbillaistudio.in/api/eden/alerts/myshop-invite', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        requestId,
+        town: cleanTown,
+        category: cleanCategory,
+      }),
+    }).catch(() => {
+      // Non-blocking: seller request is already saved in Supabase
+    });
+
     // Keep form values visible so user sees what they submitted; block double-submit for 5s
     setReqSuccess(true);
     setReqCooldown(true);
@@ -372,34 +407,20 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
         {mode === 'request' ? (
           <form onSubmit={(e) => void handleRequestInvite(e)} className="space-y-3">
             <div>
-              <label className="block text-sm font-semibold text-[#1F2937] mb-1">Your Name</label>
+              <label className="block text-sm font-semibold text-[#1F2937] mb-1">Shop Name</label>
               <input
                 type="text"
                 required
-                value={reqName}
-                onChange={(e) => setReqName(e.target.value)}
-                placeholder="Full name"
+                value={reqShopName}
+                onChange={(e) => setReqShopName(e.target.value)}
+                placeholder="e.g. Chumou Fresh Bakery"
                 className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
               />
             </div>
 
             <div>
               <label className="block text-sm font-semibold text-[#1F2937] mb-1">
-                Village / Town
-              </label>
-              <input
-                type="text"
-                required
-                value={reqVillage}
-                onChange={(e) => setReqVillage(e.target.value)}
-                placeholder="e.g. Chumoukedima, Nagaland"
-                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-semibold text-[#1F2937] mb-1">
-                What do you sell?
+                Category
               </label>
               <input
                 type="text"
@@ -413,7 +434,33 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
 
             <div>
               <label className="block text-sm font-semibold text-[#1F2937] mb-1">
-                Phone Number (10 digits)
+                Town / Area
+              </label>
+              <input
+                type="text"
+                required
+                value={reqVillage}
+                onChange={(e) => setReqVillage(e.target.value)}
+                placeholder="e.g. Chumoukedima, Nagaland"
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-[#1F2937] mb-1">Owner Name</label>
+              <input
+                type="text"
+                required
+                value={reqName}
+                onChange={(e) => setReqName(e.target.value)}
+                placeholder="Full name"
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-[#1F2937] mb-1">
+                10-digit WhatsApp
               </label>
               <input
                 type="tel"
@@ -453,7 +500,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
                   <button
                     type="button"
                     onClick={() => {
-                      const msg = `Hi! New Shop Request - MyShop\nName: ${reqName.trim()}\nVillage: ${reqVillage.trim()}\nSells: ${reqSells.trim()}\nPhone: ${reqPhone.trim()}\nPlease send Invite Code.`;
+                      const msg = `Hi! New Shop Request - MyShop\nShop: ${reqShopName.trim()}\nOwner: ${reqName.trim()}\nTown: ${reqVillage.trim()}\nCategory: ${reqSells.trim()}\nWhatsApp: ${reqPhone.trim()}\nPlease send Invite Code.`;
                       const url = buildWhatsAppUrl(ADMIN_WHATSAPP, msg);
                       window.open(url, '_blank', 'noopener,noreferrer');
                     }}
@@ -499,10 +546,25 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
                 type="text"
                 required
                 value={inviteCode}
-                onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                placeholder="e.g. TRIBAL-01 or CHUMOU-01"
+                onChange={(e) => {
+                  const next = e.target.value.toUpperCase();
+                  setInviteCode(next);
+                  if (appliedUrlCode && next.trim() !== appliedUrlCode) {
+                    setAppliedUrlCode(null);
+                  }
+                }}
+                placeholder="e.g. MS-123456 or TRIBAL-01"
                 className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base font-bold text-[#1F2937]"
               />
+              {appliedUrlCode && (
+                <div
+                  role="status"
+                  className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-[#ECFDF5] border border-[#BBF7D0] px-3 py-1.5 text-xs font-bold text-[#15803D]"
+                >
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>Code {appliedUrlCode} applied</span>
+                </div>
+              )}
             </div>
 
             <div>

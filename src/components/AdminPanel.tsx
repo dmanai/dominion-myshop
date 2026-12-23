@@ -15,7 +15,6 @@ import {
   RotateCcw,
   Save,
   Settings,
-  ShieldAlert,
   ShoppingBag,
   Sparkles,
   Trash2,
@@ -52,7 +51,6 @@ import { AdminOrdersTab } from './AdminOrdersTab';
 import { AdminDashboardTab } from './AdminDashboardTab';
 import { AdminCustomersTab } from './AdminCustomersTab';
 import { AdminProfileTab } from './AdminProfileTab';
-import { AdminSafetyTab } from './AdminSafetyTab';
 import { ShareShopButtons } from './ShareShopButtons';
 import { InstallAppButton } from './InstallAppButton';
 
@@ -79,7 +77,6 @@ type AdminTab =
   | 'orders'
   | 'customers'
   | 'profile'
-  | 'safety'
   | 'slip'
   | 'status'
   | 'tracker';
@@ -458,7 +455,6 @@ export function AdminPanel({
     { id: 'orders', label: 'Orders', icon: ShoppingBag },
     { id: 'customers', label: 'Customers', icon: Users },
     { id: 'profile', label: 'My Profile', icon: User },
-    { id: 'safety', label: 'Safety', icon: ShieldAlert },
     { id: 'manage', label: 'Shop', icon: Settings },
     { id: 'slip', label: 'Slip', icon: FileImage },
     { id: 'status', label: 'Status', icon: Sparkles },
@@ -1461,14 +1457,6 @@ export function AdminPanel({
           onSessionMinutesChange={handleSessionMinutesChange}
           onPasswordChanged={handleLogout}
           onLogoutAll={handleLogout}
-        />
-      )}
-
-      {adminTab === 'safety' && (
-        <AdminSafetyTab
-          shopId={shopId}
-          shopSlug={shopSlug || ''}
-          config={draft}
         />
       )}
 

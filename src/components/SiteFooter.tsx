@@ -1,4 +1,4 @@
-import { ExternalLink, Store } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { FOOTER_COPYRIGHT } from '../utils/shopUrl';
 
 interface SiteFooterProps {
@@ -10,40 +10,20 @@ interface SiteFooterProps {
 }
 
 export function SiteFooter({
-  onJoinClick,
   onTermsClick,
   adminHref,
   onAdminClick,
   onProfileClick,
 }: SiteFooterProps) {
-  const handleJoin = () => {
-    if (onJoinClick) {
-      onJoinClick();
-      return;
-    }
-    window.history.pushState({}, '', '/join');
-    window.dispatchEvent(new PopStateEvent('popstate'));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   return (
     <footer className="mt-4 rounded-3xl bg-[#EFE9DF] p-4 border border-[#E6DFD3] space-y-3">
-      {/* Line 1: Buttons / Links row */}
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        <button
-          type="button"
-          onClick={handleJoin}
-          className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#15803D] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#166534]"
-        >
-          <Store className="h-4 w-4 shrink-0" />
-          <span>Create My Own Free Shop</span>
-        </button>
-
+      {/* Line 1: Subtle customer links row */}
+      <div className="flex flex-wrap items-center justify-center gap-3">
         <a
           href="https://myshop.hornbillaistudio.in"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-white px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#FAF7F2]"
+          className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl px-2.5 text-xs font-medium text-[#57534E] transition hover:text-[#1C1917]"
         >
           <span>Visit MyShop</span>
           <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#15803D]" />
@@ -53,7 +33,7 @@ export function SiteFooter({
           href="https://sky.hornbillaistudio.in"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-white px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#FAF7F2]"
+          className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl px-2.5 text-xs font-medium text-[#57534E] transition hover:text-[#1C1917]"
         >
           <span>Visit Sky</span>
           <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#15803D]" />

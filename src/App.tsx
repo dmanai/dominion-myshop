@@ -80,6 +80,7 @@ export function App() {
   const [supabaseError, setSupabaseError] = useState<string | null>(null);
 
   const [trackerEntries, setTrackerEntries] = useState<TrackerEntry[]>(() => loadStoredTracker());
+  const [homeInviteCode, setHomeInviteCode] = useState('');
   const [slipData, setSlipData] = useState<OrderSlipData>(() => ({
     buyer_name: '',
     item_id: '',
@@ -170,10 +171,12 @@ export function App() {
   }, [trackerEntries]);
 
   const navigateTo = (path: string) => {
-    if (window.location.pathname !== path) {
+    const currentFull = `${window.location.pathname}${window.location.search}`;
+    if (currentFull !== path) {
       window.history.pushState({}, '', path);
     }
-    setPathname(path);
+    const nextPathname = path.split('?')[0] || '/';
+    setPathname(nextPathname);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -251,20 +254,56 @@ export function App() {
               </p>
             </div>
 
-            <div className="space-y-2.5 pt-1">
+            <div className="space-y-3 pt-1">
               <button
                 type="button"
-                onClick={() => navigateTo('/join')}
+                onClick={() => navigateTo('/join?mode=request')}
                 className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
               >
                 <Store className="h-5 w-5" />
-                <span>Create Your Own Shop</span>
+                <span>Request Invite</span>
               </button>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const clean = homeInviteCode.trim().toUpperCase();
+                  if (clean) {
+                    navigateTo(`/join?code=${encodeURIComponent(clean)}`);
+                  } else {
+                    navigateTo('/join');
+                  }
+                }}
+                className="space-y-2 rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3] text-left"
+              >
+                <label
+                  htmlFor="home-invite-code"
+                  className="block text-xs font-bold text-[#1C1917]"
+                >
+                  Have an Invite Code? Enter Code
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="home-invite-code"
+                    type="text"
+                    value={homeInviteCode}
+                    onChange={(e) => setHomeInviteCode(e.target.value.toUpperCase())}
+                    placeholder="MS-XXXXXX"
+                    className="min-w-0 flex-1 min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base font-bold text-[#1F2937]"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-xl bg-white px-4 text-sm font-bold text-[#15803D] border border-[#15803D] transition hover:bg-[#ECFDF5]"
+                  >
+                    Enter
+                  </button>
+                </div>
+              </form>
 
               <button
                 type="button"
                 onClick={() => navigateTo('/track')}
-                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-white px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#FAF7F2]"
+                className="inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-xl bg-transparent px-4 text-sm font-semibold text-[#57534E] transition hover:text-[#1C1917]"
               >
                 <PackageSearch className="h-4 w-4 text-[#15803D]" />
                 <span>Track Your Order</span>
