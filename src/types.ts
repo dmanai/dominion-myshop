@@ -19,7 +19,7 @@ export const PLAN_LIMITS: Record<PlanTier, number> = {
   Gold: 16,
 };
 
-export type ShopLifecycleStatus = 'SETUP' | 'LIVE' | 'LOCKED';
+export type ShopLifecycleStatus = 'SETUP' | 'LIVE' | 'LOCKED' | 'PAUSED';
 export type ShopType = 'Food' | 'General' | 'Craft' | 'Farm' | 'Bakery';
 
 export interface ShopConfig {

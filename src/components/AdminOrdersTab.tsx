@@ -1,16 +1,27 @@
 import { useCallback, useEffect, useState } from 'react';
-import { MapPin, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronUp, FileImage, MapPin, RefreshCw } from 'lucide-react';
 import {
   getOrdersByShopId,
   reduceStockForOrder,
   updateOrderStatusInSupabase,
 } from '../lib/shopService';
-import { BUYER_ORDER_STATUSES, BuyerOrderStatus, DbOrderRecord } from '../types';
+import {
+  BUYER_ORDER_STATUSES,
+  BuyerOrderStatus,
+  DbOrderRecord,
+  OrderSlipData,
+  ShopConfig,
+} from '../types';
 import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
+import { OrderSlip, OrderSlipOverride } from './OrderSlip';
 
 interface AdminOrdersTabProps {
   shopId: string | null;
   shopName: string;
+  config: ShopConfig;
+  slipData: OrderSlipData;
+  onSlipChange: (next: OrderSlipData) => void;
+  onAddToTracker?: (slip: OrderSlipData, itemName: string) => void;
   filterPhone?: string;
   onClearFilter?: () => void;
 }
@@ -35,6 +46,10 @@ function toIndianWaNumber(rawPhone: string): string {
 export function AdminOrdersTab({
   shopId,
   shopName,
+  config,
+  slipData,
+  onSlipChange,
+  onAddToTracker,
   filterPhone = '',
   onClearFilter,
 }: AdminOrdersTabProps) {
@@ -44,6 +59,41 @@ export function AdminOrdersTab({
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [replyWarningId, setReplyWarningId] = useState<string | null>(null);
   const [metaToastId, setMetaToastId] = useState<string | null>(null);
+  const [slipOpen, setSlipOpen] = useState(false);
+  const [orderOverride, setOrderOverride] = useState<OrderSlipOverride | null>(null);
+  const [autoGenTrigger, setAutoGenTrigger] = useState(0);
+
+  const handleGenerateSlipForOrder = (order: DbOrderRecord) => {
+    const firstOrderItem = order.items[0];
+    const matchedProduct =
+      config.items.find(
+        (p) =>
+          p.id === firstOrderItem?.id ||
+          p.name.toLowerCase() === (firstOrderItem?.name || '').toLowerCase()
+      ) || config.items[0];
+    const totalQty = order.items.reduce((sum, i) => sum + Math.max(1, i.qty || 1), 0) || 1;
+    const itemsText = order.items
+      .map((i) => `${i.name} (${i.size}) x${i.qty}`)
+      .join(', ');
+
+    onSlipChange({
+      ...slipData,
+      buyer_name: order.buyer_name || 'Customer',
+      item_id: matchedProduct?.id || '',
+      qty: totalQty,
+    });
+    setOrderOverride({
+      orderCode: order.order_code,
+      itemsText: itemsText || 'Order items',
+      total: order.total,
+      buyerPhone: order.buyer_phone || '',
+    });
+    setSlipOpen(true);
+    setAutoGenTrigger((n) => n + 1);
+    window.setTimeout(() => {
+      document.getElementById('order-slip-section')?.scrollIntoView({ behavior: 'smooth' });
+    }, 80);
+  };
 
   const handleAskMetaAiOrder = async (order: DbOrderRecord) => {
     const isPickup = /^pickup/i.test(order.buyer_address.trim());
@@ -152,6 +202,41 @@ export function AdminOrdersTab({
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh</span>
         </button>
+      </div>
+
+      {/* Collapsible Order Slip (PNG) Generator */}
+      <div className="space-y-3">
+        <button
+          type="button"
+          onClick={() => {
+            if (!slipOpen) setOrderOverride(null);
+            setSlipOpen((open) => !open);
+          }}
+          className="inline-flex w-full min-h-[48px] items-center justify-between gap-2 rounded-2xl bg-[#FAF7F2] px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#EFE9DF]"
+        >
+          <span className="inline-flex items-center gap-2">
+            <FileImage className="h-4 w-4 text-[#15803D]" />
+            <span>Create Manual Order Slip</span>
+          </span>
+          {slipOpen ? (
+            <ChevronUp className="h-4 w-4 text-[#57534E]" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-[#57534E]" />
+          )}
+        </button>
+
+        {slipOpen && (
+          <OrderSlip
+            config={config}
+            slipData={slipData}
+            onChange={(next) => {
+              onSlipChange(next);
+            }}
+            onAddToTracker={onAddToTracker}
+            orderOverride={orderOverride}
+            autoGenerateTrigger={autoGenTrigger}
+          />
+        )}
       </div>
 
       {error && (
@@ -290,6 +375,15 @@ export function AdminOrdersTab({
                     No customer phone
                   </p>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => handleGenerateSlipForOrder(order)}
+                  className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-white px-3 text-xs font-bold text-[#15803D] border-2 border-[#15803D] transition hover:bg-[#ECFDF5]"
+                >
+                  <FileImage className="h-4 w-4 shrink-0" />
+                  <span>Generate Slip &amp; WhatsApp Buyer</span>
+                </button>
 
                 <button
                   type="button"

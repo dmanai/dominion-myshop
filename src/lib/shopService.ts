@@ -233,7 +233,9 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
       custom_subdomain: asString(shopRow.custom_subdomain),
       donate_qr_url: asString(shopRow.donate_qr_url),
       donate_upi: asString(shopRow.donate_upi),
-      shop_status: (['SETUP', 'LIVE', 'LOCKED'].includes(asString(shopRow.shop_status).toUpperCase())
+      shop_status: (['SETUP', 'LIVE', 'LOCKED', 'PAUSED'].includes(
+        asString(shopRow.shop_status).toUpperCase()
+      )
         ? asString(shopRow.shop_status).toUpperCase()
         : 'LIVE') as ShopLifecycleStatus,
       open_time: asString(shopRow.open_time) || '09:00',
@@ -520,6 +522,7 @@ export async function createShopInSupabase(params: {
   slug: string;
   whatsapp10: string;
   password: string;
+  ownerName?: string;
   village?: string;
   shopType?: ShopType;
   fssaiNumber?: string;
@@ -585,9 +588,36 @@ export async function createShopInSupabase(params: {
     }
 
     if (rpcData && typeof rpcData === 'object') {
-      const res = rpcData as { ok?: boolean; slug?: string; error?: string };
+      const res = rpcData as { ok?: boolean; shop_id?: string; slug?: string; error?: string };
       if (res.ok) {
-        return { ok: true, slug: res.slug || cleanSlug };
+        const finalSlug = res.slug || cleanSlug;
+        const phone10 = params.whatsapp10.replace(/\D/g, '').slice(-10);
+        const ownerName = params.ownerName?.trim() || params.shopName.trim();
+        const ownerAddress = params.village?.trim() || 'Chumoukedima';
+
+        // Best-effort auto-fill of owner profile fields on registration
+        try {
+          let createdShopId = res.shop_id || null;
+          if (!createdShopId) {
+            const { data: lookup } = await supabase
+              .from('shops')
+              .select('id')
+              .eq('slug', finalSlug)
+              .maybeSingle<{ id: string }>();
+            createdShopId = lookup?.id || null;
+          }
+          if (createdShopId) {
+            await saveOwnerProfileSection(createdShopId, {
+              owner_name: ownerName || null,
+              owner_phone: phone10 || null,
+              owner_address: ownerAddress || null,
+            });
+          }
+        } catch {
+          // Non-blocking: shop creation already succeeded via RPC
+        }
+
+        return { ok: true, slug: finalSlug };
       }
       if (res.error) {
         return { ok: false, error: res.error };

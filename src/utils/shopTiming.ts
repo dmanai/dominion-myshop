@@ -63,7 +63,9 @@ export function evaluateShopAvailability(
   );
 
   // 1. Check LOCK priority (with 12h anti-forget auto-unlock)
-  let effectiveLocked = Boolean(config.is_locked || config.shop_status === 'LOCKED');
+  let effectiveLocked = Boolean(
+    config.is_locked || config.shop_status === 'LOCKED' || config.shop_status === 'PAUSED'
+  );
   let autoUnlocked = false;
   if (effectiveLocked && config.locked_at) {
     const lockedMs = new Date(config.locked_at).getTime();

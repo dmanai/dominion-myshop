@@ -17,6 +17,7 @@ import {
   getOwnerProfile,
   saveOwnerProfileSection,
 } from '../lib/shopService';
+import { ADMIN_WHATSAPP } from '../config/shopConfig';
 import { buildWhatsAppUrl } from '../utils/whatsapp';
 import { processImageUpload } from '../utils/imageRule';
 import { SafeImage } from './SafeImage';
@@ -27,6 +28,8 @@ interface AdminProfileTabProps {
   shopName: string;
   shopPhoto?: string;
   shopWhatsapp: string;
+  shopVillage?: string;
+  shopLocation?: string;
   passwordHash: string | null;
   sessionMinutes: number;
   onSessionMinutesChange: (mins: number) => void;
@@ -61,6 +64,8 @@ export function AdminProfileTab({
   shopName,
   shopPhoto = '',
   shopWhatsapp,
+  shopVillage = '',
+  shopLocation = '',
   passwordHash,
   sessionMinutes,
   onSessionMinutesChange,
@@ -93,13 +98,20 @@ export function AdminProfileTab({
     const res = await getOwnerProfile(shopId);
     setLoading(false);
     if (res.ok) {
-      setProfile(res.profile);
+      const waLast10 = (shopWhatsapp || '').replace(/\D/g, '').slice(-10);
+      const fallbackAddress = (shopVillage || shopLocation || '').trim();
+      const hydrated: OwnerProfileData = {
+        ...res.profile,
+        owner_phone: res.profile.owner_phone.trim() || waLast10,
+        owner_address: res.profile.owner_address.trim() || fallbackAddress,
+      };
+      setProfile(hydrated);
       setBankAcctInput(res.profile.bank_account);
       if (res.profile.session_minutes && res.profile.session_minutes !== sessionMinutes) {
         onSessionMinutesChange(res.profile.session_minutes);
       }
     }
-  }, [shopId, onSessionMinutesChange, sessionMinutes]);
+  }, [shopId, shopWhatsapp, shopVillage, shopLocation, onSessionMinutesChange, sessionMinutes]);
 
   useEffect(() => {
     void loadProfile();
@@ -216,10 +228,11 @@ export function AdminProfileTab({
     }
   };
 
-  const supportDigits = (shopWhatsapp || '').replace(/\D/g, '');
   const forgotWaUrl = buildWhatsAppUrl(
-    supportDigits,
-    `Reset password for shop ${shopSlug}, phone ${forgotPhone || profile.owner_phone || shopWhatsapp}`
+    ADMIN_WHATSAPP,
+    `Hi Admin, I forgot my MyShop admin password for ${shopName || shopSlug} (slug: ${shopSlug}). Phone: ${
+      forgotPhone || profile.owner_phone || shopWhatsapp.replace(/\D/g, '').slice(-10)
+    }. Please help reset it.`
   );
 
   return (
@@ -419,10 +432,10 @@ export function AdminProfileTab({
                 href={forgotWaUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex w-full min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#EFE9DF] px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7]"
+                className="inline-flex w-full min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#EFE9DF] px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7]"
               >
                 <MessageCircle className="h-4 w-4 text-[#15803D]" />
-                <span>Send Reset Request on WhatsApp</span>
+                <span>Forgot Password? Message Admin on WhatsApp</span>
               </a>
             </div>
           )}

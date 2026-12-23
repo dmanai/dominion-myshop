@@ -1,17 +1,40 @@
-import { useEffect, useRef, useState } from 'react';
-import { ClipboardPlus, Download, FileImage, CheckCircle2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ClipboardPlus, Download, FileImage, CheckCircle2, MessageCircle } from 'lucide-react';
 import { OrderSlipData, PLAN_LIMITS, ShopConfig } from '../types';
 import { downloadDataUrl, drawRoundedRect, wrapTextLines } from '../utils/canvasDraw';
-import { formatINR } from '../utils/whatsapp';
+import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
+
+export interface OrderSlipOverride {
+  orderCode: string;
+  itemsText: string;
+  total: number;
+  buyerPhone: string;
+}
 
 interface OrderSlipProps {
   config: ShopConfig;
   slipData: OrderSlipData;
   onChange: (next: OrderSlipData) => void;
   onAddToTracker?: (slip: OrderSlipData, itemName: string) => void;
+  orderOverride?: OrderSlipOverride | null;
+  autoGenerateTrigger?: number;
 }
 
-export function OrderSlip({ config, slipData, onChange, onAddToTracker }: OrderSlipProps) {
+function toIndianWaNumber(rawPhone: string): string {
+  const digits = rawPhone.replace(/\D/g, '');
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.length > 10) return digits;
+  return '';
+}
+
+export function OrderSlip({
+  config,
+  slipData,
+  onChange,
+  onAddToTracker,
+  orderOverride = null,
+  autoGenerateTrigger = 0,
+}: OrderSlipProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [pngUrl, setPngUrl] = useState<string>('');
   const [justGenerated, setJustGenerated] = useState(false);
@@ -21,7 +44,7 @@ export function OrderSlip({ config, slipData, onChange, onAddToTracker }: OrderS
   const selectedItem =
     availableItems.find((i) => i.id === slipData.item_id) || availableItems[0] || null;
   const qty = Math.max(1, Number(slipData.qty) || 1);
-  const total = selectedItem ? selectedItem.price * qty : 0;
+  const total = orderOverride ? orderOverride.total : selectedItem ? selectedItem.price * qty : 0;
 
   useEffect(() => {
     // Keep selected item valid within the active plan limit
@@ -30,7 +53,7 @@ export function OrderSlip({ config, slipData, onChange, onAddToTracker }: OrderS
     }
   }, [availableItems, slipData, onChange]);
 
-  const generateSlipPng = () => {
+  const generateSlipPng = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const width = 720;
@@ -127,8 +150,12 @@ export function OrderSlip({ config, slipData, onChange, onAddToTracker }: OrderS
 
     drawRow('Buyer Name', slipData.buyer_name.trim() || 'Walk-in / WhatsApp Buyer');
     drawRow(
-      'Item Selected',
-      selectedItem ? `${selectedItem.name} (${selectedItem.size})` : 'Not selected'
+      orderOverride ? `Order ${orderOverride.orderCode} Items` : 'Item Selected',
+      orderOverride
+        ? orderOverride.itemsText
+        : selectedItem
+        ? `${selectedItem.name} (${selectedItem.size})`
+        : 'Not selected'
     );
     drawRow('Quantity', `${qty} ${qty === 1 ? 'unit' : 'units'}`);
     drawRow('Payment Mode', slipData.payment_mode === 'Advance' ? 'Advance' : 'Cash on Delivery (COD)');
@@ -171,7 +198,25 @@ export function OrderSlip({ config, slipData, onChange, onAddToTracker }: OrderS
     setPngUrl(dataUrl);
     setJustGenerated(true);
     window.setTimeout(() => setJustGenerated(false), 2000);
-  };
+  }, [config, orderOverride, qty, selectedItem, slipData, total]);
+
+  useEffect(() => {
+    if (autoGenerateTrigger > 0) {
+      generateSlipPng();
+    }
+  }, [autoGenerateTrigger, generateSlipPng]);
+
+  const buyerWaPhone = orderOverride ? toIndianWaNumber(orderOverride.buyerPhone) : '';
+  const buyerWaUrl = buyerWaPhone
+    ? buildWhatsAppUrl(
+        buyerWaPhone,
+        `Hello ${slipData.buyer_name.trim() || 'Customer'}, here is your order slip${
+          orderOverride ? ` (${orderOverride.orderCode})` : ''
+        } from ${config.shop_name}. ${
+          orderOverride ? `Items: ${orderOverride.itemsText}. ` : ''
+        }Total: ${formatINR(total)}. Thank you!`
+      )
+    : '';
 
   const handleDownload = () => {
     if (!pngUrl) return;
@@ -344,13 +389,24 @@ export function OrderSlip({ config, slipData, onChange, onAddToTracker }: OrderS
       <canvas ref={canvasRef} className="hidden" aria-hidden="true" />
 
       {pngUrl && (
-        <div className="mt-4 rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3]">
-          <p className="mb-2 text-xs font-semibold text-[#57534E]">PNG Preview (no phone number)</p>
+        <div className="mt-4 rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3] space-y-3">
+          <p className="text-xs font-semibold text-[#57534E]">PNG Preview (no phone number)</p>
           <img
             src={pngUrl}
             alt="Generated Order Slip Preview"
             className="mx-auto w-full max-w-[300px] rounded-xl border border-[#E6DFD3] shadow-sm"
           />
+          {buyerWaUrl && (
+            <a
+              href={buyerWaUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#166534]"
+            >
+              <MessageCircle className="h-5 w-5 shrink-0" />
+              <span>Send to Buyer on WhatsApp</span>
+            </a>
+          )}
         </div>
       )}
     </section>

@@ -426,6 +426,15 @@ export function App() {
     `Hello ${config.shop_name}! I have a question about your shop.`
   );
 
+  const isClosedOrLocked = Boolean(
+    config.is_locked || config.shop_status === 'LOCKED' || config.shop_status === 'PAUSED'
+  );
+  const ownerWa10 = (config.whatsapp_number || '').replace(/\D/g, '').slice(-10);
+  const closedOwnerWaUrl = buildWhatsAppUrl(
+    ownerWa10 ? `91${ownerWa10}` : '',
+    `Hi ${config.shop_name}, I saw your shop is currently closed. When will you be open?`
+  );
+
   // Customer storefront at /shop/:slug — ONLY Shop from Supabase
   return (
     <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] pb-10 overflow-x-hidden">
@@ -437,6 +446,31 @@ export function App() {
             shopSlug={route.slug}
             onAdminClick={() => navigateTo(adminPath)}
           />
+
+          {isClosedOrLocked && (
+            <section
+              role="status"
+              className="rounded-3xl bg-[#FFF7ED] p-5 text-center border-2 border-[#FED7AA] shadow-sm space-y-3"
+            >
+              <h2 className="text-xl font-extrabold text-[#9A3412]">
+                We&rsquo;re Temporarily Closed
+              </h2>
+              <p className="text-sm font-medium text-[#7C2D12] leading-relaxed">
+                We&rsquo;re taking a short break and will be back open soon. Sorry for the
+                inconvenience! Need something urgently? Message the shop owner on WhatsApp.
+              </p>
+              <a
+                href={closedOwnerWaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
+              >
+                <MessageCircle className="h-5 w-5 shrink-0" />
+                <span>Message Owner on WhatsApp</span>
+              </a>
+            </section>
+          )}
+
           <MiniCatalog
             config={config}
             shopId={shopId}

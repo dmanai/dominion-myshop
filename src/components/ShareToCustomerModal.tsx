@@ -55,7 +55,12 @@ export function ShareToCustomerModal({
   const [newPhoneError, setNewPhoneError] = useState('');
   const [sentNewNumber, setSentNewNumber] = useState(false);
   const [noteSavedMsg, setNoteSavedMsg] = useState('');
-  const [contactsHint, setContactsHint] = useState('');
+
+  const supportsNativeContacts =
+    typeof window !== 'undefined' &&
+    typeof navigator !== 'undefined' &&
+    'contacts' in navigator &&
+    'ContactsManager' in window;
 
   useEffect(() => {
     if (!shopId) return;
@@ -120,6 +125,10 @@ export function ShareToCustomerModal({
   const shopLink = buildDynamicShopUrl(shopSlug);
   const buildMsg = (name: string) =>
     `Hello ${name || 'friend'}, check my shop: ${shopLink}`;
+  const pickInWhatsAppUrl = buildWhatsAppUrl(
+    '',
+    `Hello! Check out ${shopName}: ${shopLink}`
+  );
 
   const selectedList = customers.filter((c) => selected.has(c.phone));
 
@@ -163,12 +172,8 @@ export function ShareToCustomerModal({
   };
 
   const handlePickContact = async () => {
-    setContactsHint('');
     const nav = navigator as NavigatorWithContacts;
     if (!nav.contacts || typeof nav.contacts.select !== 'function') {
-      setContactsHint(
-        'Contacts picker not supported on this browser - Type number above, or open WhatsApp > Select contact > Paste shop link.'
-      );
       return;
     }
     try {
@@ -182,9 +187,7 @@ export function ShareToCustomerModal({
       if (pickedName) setNewName(pickedName);
       setNewPhoneError('');
     } catch {
-      setContactsHint(
-        'Contacts picker not supported on this browser - Type number above, or open WhatsApp > Select contact > Paste shop link.'
-      );
+      // User dismissed or cancelled contact picker
     }
   };
 
@@ -279,18 +282,24 @@ export function ShareToCustomerModal({
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => void handlePickContact()}
-              className="inline-flex w-full min-h-[44px] items-center justify-center rounded-xl bg-[#EFE9DF] px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7]"
+            <a
+              href={pickInWhatsAppUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-white px-3 text-xs font-bold text-[#15803D] border-2 border-[#15803D] transition hover:bg-[#ECFDF5]"
             >
-              📒 Pick from Phone Contacts
-            </button>
+              <MessageCircle className="h-4 w-4 shrink-0" />
+              <span>Pick Contact in WhatsApp</span>
+            </a>
 
-            {contactsHint && (
-              <p className="rounded-xl bg-white px-3 py-2 text-[11px] font-medium text-[#57534E] border border-[#E6DFD3]">
-                {contactsHint}
-              </p>
+            {supportsNativeContacts && (
+              <button
+                type="button"
+                onClick={() => void handlePickContact()}
+                className="inline-flex w-full min-h-[48px] items-center justify-center rounded-xl bg-[#EFE9DF] px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7]"
+              >
+                📒 Pick from Phone Contacts
+              </button>
             )}
           </div>
         )}

@@ -7,7 +7,6 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
-  FileImage,
   Lock,
   MapPin,
   MessageCircle,
@@ -23,6 +22,7 @@ import {
   Users,
 } from 'lucide-react';
 import { verifyShopPassword } from '../lib/shopService';
+import { ADMIN_WHATSAPP } from '../config/shopConfig';
 import { checkBannedItemContent } from '../utils/bannedItems';
 import {
   OrderSlipData,
@@ -42,7 +42,6 @@ import { buildWhatsAppUrl, sanitizePhoneDigits } from '../utils/whatsapp';
 import { UNIT_OPTIONS, formatUnitValue, parseUnitValue } from '../utils/unitParser';
 import { OfferType, computeDiscountedPrice } from '../utils/pricing';
 import { SiteFooter } from './SiteFooter';
-import { OrderSlip } from './OrderSlip';
 import { StatusCard } from './StatusCard';
 import { Tracker } from './Tracker';
 import { MessageBlocks } from './MessageBlocks';
@@ -77,7 +76,6 @@ type AdminTab =
   | 'orders'
   | 'customers'
   | 'profile'
-  | 'slip'
   | 'status'
   | 'tracker';
 
@@ -358,6 +356,12 @@ export function AdminPanel({
   };
 
   if (!isAuthenticated) {
+    const forgotLoginUrl = buildWhatsAppUrl(
+      ADMIN_WHATSAPP,
+      `Hi Admin, I forgot my MyShop admin password for ${config.shop_name || shopSlug || 'my shop'}${
+        shopSlug ? ` (slug: ${shopSlug})` : ''
+      }. Please help reset it.`
+    );
     return (
       <main className="mx-auto w-full max-w-[440px] px-4 pt-6 pb-48 overflow-x-hidden">
         <section className="rounded-3xl bg-white p-5 shadow-sm border border-[#E6DFD3]">
@@ -368,7 +372,7 @@ export function AdminPanel({
             <div className="min-w-0">
               <h1 className="text-xl font-extrabold text-[#1F2937]">Admin Login</h1>
               <p className="text-xs font-medium text-[#57534E]">
-                Manage shop, products, Slip, Status & Tracker
+                Manage shop, products, Orders, Status & Tracker
               </p>
             </div>
           </div>
@@ -424,6 +428,16 @@ export function AdminPanel({
             </button>
           </form>
 
+          <a
+            href={forgotLoginUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3 inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#FAF7F2] px-4 py-2.5 text-xs font-bold text-[#15803D] border border-[#BBF7D0] transition hover:bg-[#ECFDF5]"
+          >
+            <MessageCircle className="h-4 w-4 shrink-0" />
+            <span>Forgot Password? Message Admin on WhatsApp</span>
+          </a>
+
           <button
             type="button"
             onClick={onGoToStorefront}
@@ -456,7 +470,6 @@ export function AdminPanel({
     { id: 'customers', label: 'Customers', icon: Users },
     { id: 'profile', label: 'My Profile', icon: User },
     { id: 'manage', label: 'Shop', icon: Settings },
-    { id: 'slip', label: 'Slip', icon: FileImage },
     { id: 'status', label: 'Status', icon: Sparkles },
     { id: 'tracker', label: 'Tracker', icon: ClipboardList },
   ];
@@ -1440,6 +1453,10 @@ export function AdminPanel({
         <AdminOrdersTab
           shopId={shopId}
           shopName={draft.shop_name || config.shop_name}
+          config={config}
+          slipData={slipData}
+          onSlipChange={onSlipChange}
+          onAddToTracker={handleLogSlipToTracker}
           filterPhone={ordersFilterPhone}
           onClearFilter={() => setOrdersFilterPhone('')}
         />
@@ -1452,6 +1469,8 @@ export function AdminPanel({
           shopName={draft.shop_name || config.shop_name}
           shopPhoto={draft.shop_photo || config.shop_photo}
           shopWhatsapp={draft.whatsapp_number || config.whatsapp_number}
+          shopVillage={draft.village || config.village}
+          shopLocation={draft.town || config.town}
           passwordHash={passwordHash}
           sessionMinutes={sessionMinutes}
           onSessionMinutesChange={handleSessionMinutesChange}
@@ -1470,15 +1489,6 @@ export function AdminPanel({
             setAdminTab('orders');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-        />
-      )}
-
-      {adminTab === 'slip' && (
-        <OrderSlip
-          config={config}
-          slipData={slipData}
-          onChange={onSlipChange}
-          onAddToTracker={handleLogSlipToTracker}
         />
       )}
 

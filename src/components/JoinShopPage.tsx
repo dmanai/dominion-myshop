@@ -215,6 +215,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
       slug: cleanSlug,
       whatsapp10: digits,
       password,
+      ownerName: cleanName,
       village: village.trim() || 'Chumoukedima',
       shopType,
       fssaiNumber: fssaiNumber.trim(),

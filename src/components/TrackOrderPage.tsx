@@ -175,7 +175,20 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
         Back to Shop
       </button>
 
-      <SiteFooter onJoinClick={() => onNavigate('/join')} />
+      <div className="rounded-3xl bg-white p-4 text-center shadow-sm border border-[#E6DFD3] space-y-2.5">
+        <p className="text-xs font-semibold text-[#57534E]">
+          Want to open your own WhatsApp-first shop?
+        </p>
+        <button
+          type="button"
+          onClick={() => onNavigate('/join?mode=request')}
+          className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#15803D] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#166534]"
+        >
+          Request Invite
+        </button>
+      </div>
+
+      <SiteFooter onJoinClick={() => onNavigate('/join?mode=request')} />
     </main>
   );
 }
