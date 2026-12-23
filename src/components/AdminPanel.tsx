@@ -128,6 +128,8 @@ export function AdminPanel({
     'manual'
   );
   const [lockCustomDateTime, setLockCustomDateTime] = useState('');
+  const [lockAllowPreorder, setLockAllowPreorder] = useState(false);
+  const [lockPreorderNote, setLockPreorderNote] = useState('');
   const [lockSaving, setLockSaving] = useState(false);
   const [lockError, setLockError] = useState('');
   const [lockSuccess, setLockSuccess] = useState('');
@@ -543,6 +545,8 @@ export function AdminPanel({
                           locked_at: null,
                           reopen_at: null,
                           closed_reason: null,
+                          allow_preorder: false,
+                          preorder_note: null,
                           shop_status: 'LIVE',
                         };
                         const err = await onSave(nextConfig);
@@ -569,6 +573,8 @@ export function AdminPanel({
                       setLockSuccess('');
                       if (!lockPanelOpen) {
                         setLockReason(draft.closed_reason || '');
+                        setLockAllowPreorder(Boolean(draft.allow_preorder));
+                        setLockPreorderNote(draft.preorder_note || '');
                         if (draft.reopen_at) {
                           const d = new Date(draft.reopen_at);
                           if (Number.isFinite(d.getTime())) {
@@ -602,6 +608,8 @@ export function AdminPanel({
                     setLockSuccess('');
                     if (!lockPanelOpen) {
                       setLockReason(draft.closed_reason || '');
+                      setLockAllowPreorder(Boolean(draft.allow_preorder));
+                      setLockPreorderNote(draft.preorder_note || '');
                       setLockPreset('manual');
                       setLockCustomDateTime('');
                     }
@@ -733,6 +741,48 @@ export function AdminPanel({
                     )}
                   </div>
 
+                  {/* Allow Pre-Orders While Closed */}
+                  <div className="rounded-2xl bg-[#FEF3C7]/60 p-3 border border-[#FDE68A] space-y-2.5">
+                    <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-extrabold text-[#92400E]">
+                          Allow Pre-Orders While Closed
+                        </p>
+                        <p className="text-xs font-medium text-[#B45309]">
+                          Buyers can reserve items now; you confirm on WhatsApp after reopening
+                        </p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={lockAllowPreorder}
+                        onChange={(e) => {
+                          setLockAllowPreorder(e.target.checked);
+                          setLockError('');
+                        }}
+                        className="h-5 w-5 shrink-0 accent-[#B45309]"
+                      />
+                    </label>
+
+                    {lockAllowPreorder && (
+                      <div>
+                        <label
+                          htmlFor="lock-preorder-note"
+                          className="block text-xs font-bold text-[#92400E] mb-1"
+                        >
+                          Pre-Order Note (optional)
+                        </label>
+                        <input
+                          id="lock-preorder-note"
+                          type="text"
+                          value={lockPreorderNote}
+                          onChange={(e) => setLockPreorderNote(e.target.value)}
+                          placeholder="e.g. Orders confirmed on WhatsApp when we reopen"
+                          className="w-full min-h-[48px] rounded-xl border border-[#FDE68A] bg-white px-3 text-base text-[#1F2937]"
+                        />
+                      </div>
+                    )}
+                  </div>
+
                   {lockError && (
                     <p
                       role="alert"
@@ -795,6 +845,10 @@ export function AdminPanel({
                             locked_at: now.toISOString(),
                             reopen_at: reopenAt,
                             closed_reason: lockReason.trim() || null,
+                            allow_preorder: lockAllowPreorder,
+                            preorder_note: lockAllowPreorder
+                              ? lockPreorderNote.trim() || null
+                              : null,
                             shop_status: 'LOCKED',
                           };
 

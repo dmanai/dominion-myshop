@@ -55,6 +55,8 @@ export interface ShopConfig {
   locked_at: string | null;
   reopen_at?: string | null;
   closed_reason?: string | null;
+  allow_preorder?: boolean;
+  preorder_note?: string | null;
   is_verified: boolean;
   village: string;
   invite_code_used: string;
@@ -100,6 +102,7 @@ export const ORDER_STATUSES: OrderStatus[] = [
 ];
 
 export type BuyerOrderStatus =
+  | 'Pre-Order'
   | 'Pending'
   | 'Pending-Callback'
   | 'Confirmed'
@@ -109,6 +112,7 @@ export type BuyerOrderStatus =
   | 'Cancelled';
 
 export const BUYER_ORDER_STATUSES: BuyerOrderStatus[] = [
+  'Pre-Order',
   'Pending',
   'Pending-Callback',
   'Confirmed',
@@ -138,6 +142,8 @@ export interface DbOrderRecord {
   items: OrderItemSummary[];
   total: number;
   status: BuyerOrderStatus;
+  is_preorder?: boolean;
+  expected_reopen_at?: string | null;
   created_at: string;
 }
 

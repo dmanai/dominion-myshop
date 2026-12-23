@@ -19,6 +19,8 @@ alter table public.shops
   add column if not exists locked_at timestamptz,
   add column if not exists reopen_at timestamptz,
   add column if not exists closed_reason text,
+  add column if not exists allow_preorder boolean default false,
+  add column if not exists preorder_note text,
   add column if not exists is_verified boolean default false,
   add column if not exists village text,
   add column if not exists invite_code_used text,
@@ -73,6 +75,8 @@ select
   locked_at,
   reopen_at,
   closed_reason,
+  allow_preorder,
+  preorder_note,
   is_verified,
   shop_type,
   fssai_number,
@@ -116,6 +120,8 @@ grant select (
   locked_at,
   reopen_at,
   closed_reason,
+  allow_preorder,
+  preorder_note,
   is_verified,
   shop_type,
   fssai_number,
@@ -277,6 +283,9 @@ declare
   v_verified_items jsonb := '[]'::jsonb;
   v_order_code text;
   v_order_id uuid;
+  v_is_effectively_locked boolean := false;
+  v_is_preorder boolean := false;
+  v_order_status text := 'Pending';
   v_banned text[] := array[
     'hornbill','pangolin','deer','bushmeat','bush meat',
     'alcohol','whisky','whiskey','vodka','rum','beer','liquor',
@@ -302,11 +311,18 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Shop not found.');
   end if;
 
-  -- Check shop LOCK (auto-unlock if reopen_at passed, or 12h anti-forget expiry)
-  if coalesce(v_shop.is_locked, false) = true
-     and not (v_shop.reopen_at is not null and v_shop.reopen_at <= now())
-     and (v_shop.reopen_at is not null or v_shop.locked_at is null or v_shop.locked_at > now() - interval '12 hours') then
-    return jsonb_build_object('ok', false, 'error', 'Shop is locked by owner.');
+  -- Check shop LOCK (auto-unlock ONLY if reopen_at is set and passed; no silent 12h unlock)
+  v_is_effectively_locked :=
+    (coalesce(v_shop.is_locked, false) = true or upper(coalesce(v_shop.shop_status, 'LIVE')) in ('LOCKED', 'PAUSED'))
+    and not (v_shop.reopen_at is not null and v_shop.reopen_at <= now());
+
+  if v_is_effectively_locked then
+    if coalesce(v_shop.allow_preorder, false) = true then
+      v_is_preorder := true;
+      v_order_status := 'Pre-Order';
+    else
+      return jsonb_build_object('ok', false, 'error', 'Shop is locked by owner.');
+    end if;
   end if;
 
   if upper(coalesce(v_shop.shop_status, 'LIVE')) = 'SETUP' then
@@ -317,7 +333,7 @@ begin
   select count(*) into v_pending_count
   from public.orders
   where buyer_phone = v_phone
-    and status in ('Pending', 'Pending-Callback');
+    and status in ('Pre-Order', 'Pending', 'Pending-Callback');
 
   if v_pending_count >= 3 then
     return jsonb_build_object(
@@ -399,7 +415,7 @@ begin
                   || '-' || floor(1000 + random() * 9000)::int::text;
 
   insert into public.orders (
-    shop_id, order_code, buyer_name, buyer_phone, buyer_address, items, total, status
+    shop_id, order_code, buyer_name, buyer_phone, buyer_address, items, total, status, is_preorder, expected_reopen_at
   ) values (
     v_shop.id,
     v_order_code,
@@ -408,13 +424,18 @@ begin
     trim(coalesce(p_buyer_address, '')),
     v_verified_items,
     v_total,
-    'Pending'
+    v_order_status,
+    v_is_preorder,
+    case when v_is_preorder then v_shop.reopen_at else null end
   ) returning id into v_order_id;
 
   return jsonb_build_object(
     'ok', true,
     'order_id', v_order_id,
     'order_code', v_order_code,
+    'status', v_order_status,
+    'is_preorder', v_is_preorder,
+    'expected_reopen_at', case when v_is_preorder then v_shop.reopen_at else null end,
     'subtotal', v_subtotal,
     'delivery_fee', v_delivery_fee,
     'total', v_total,

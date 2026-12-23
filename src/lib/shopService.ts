@@ -101,6 +101,8 @@ const PUBLIC_SHOP_COLUMNS = [
   'locked_at',
   'reopen_at',
   'closed_reason',
+  'allow_preorder',
+  'preorder_note',
   'is_verified',
   'shop_type',
   'fssai_number',
@@ -257,6 +259,11 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
         typeof shopRow.closed_reason === 'string' && shopRow.closed_reason.trim()
           ? shopRow.closed_reason
           : null,
+      allow_preorder: Boolean(shopRow.allow_preorder),
+      preorder_note:
+        typeof shopRow.preorder_note === 'string' && shopRow.preorder_note.trim()
+          ? shopRow.preorder_note
+          : null,
       is_verified: Boolean(shopRow.is_verified),
       village: asString(shopRow.village),
       invite_code_used: asString(shopRow.invite_code_used),
@@ -380,6 +387,8 @@ export async function saveShopToSupabase(
     locked_at: config.locked_at,
     reopen_at: config.reopen_at ?? null,
     closed_reason: toNullable(config.closed_reason),
+    allow_preorder: Boolean(config.allow_preorder),
+    preorder_note: toNullable(config.preorder_note),
     village: toNullable(config.village),
     shop_type: config.shop_type,
     fssai_number: toNullable(config.fssai_number),
@@ -685,6 +694,11 @@ function mapOrderRow(
     items: itemsRaw,
     total: Number(row.total) || 0,
     status: (asString(row.status, 'Pending') as BuyerOrderStatus) || 'Pending',
+    is_preorder: Boolean(row.is_preorder) || asString(row.status) === 'Pre-Order',
+    expected_reopen_at:
+      typeof row.expected_reopen_at === 'string' && row.expected_reopen_at.trim()
+        ? row.expected_reopen_at
+        : null,
     created_at: asString(row.created_at),
   };
 }
@@ -731,6 +745,9 @@ export async function createOrderInSupabase(params: {
       order_id?: string;
       order_code?: string;
       total?: number;
+      status?: BuyerOrderStatus;
+      is_preorder?: boolean;
+      expected_reopen_at?: string | null;
       items?: OrderItemSummary[];
     } | null;
 
@@ -747,7 +764,9 @@ export async function createOrderInSupabase(params: {
           buyer_address: params.buyerAddress.trim(),
           items: edgeData.items || params.items,
           total: Number(edgeData.total) || params.total,
-          status: 'Pending',
+          status: edgeData.status || (edgeData.is_preorder ? 'Pre-Order' : 'Pending'),
+          is_preorder: Boolean(edgeData.is_preorder),
+          expected_reopen_at: edgeData.expected_reopen_at ?? null,
           created_at: new Date().toISOString(),
         },
       };
@@ -777,6 +796,9 @@ export async function createOrderInSupabase(params: {
         order_id?: string;
         order_code?: string;
         total?: number;
+        status?: BuyerOrderStatus;
+        is_preorder?: boolean;
+        expected_reopen_at?: string | null;
         items?: OrderItemSummary[];
       };
       if (r.ok) {
@@ -792,7 +814,9 @@ export async function createOrderInSupabase(params: {
             buyer_address: params.buyerAddress.trim(),
             items: r.items || params.items,
             total: Number(r.total) || params.total,
-            status: 'Pending',
+            status: r.status || (r.is_preorder ? 'Pre-Order' : 'Pending'),
+            is_preorder: Boolean(r.is_preorder),
+            expected_reopen_at: r.expected_reopen_at ?? null,
             created_at: new Date().toISOString(),
           },
         };

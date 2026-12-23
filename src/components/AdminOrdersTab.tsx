@@ -13,6 +13,7 @@ import {
   ShopConfig,
 } from '../types';
 import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
+import { formatReopenTime } from '../utils/shopTiming';
 import { OrderSlip, OrderSlipOverride } from './OrderSlip';
 
 interface AdminOrdersTabProps {
@@ -27,6 +28,7 @@ interface AdminOrdersTabProps {
 }
 
 const STATUS_BADGE: Record<BuyerOrderStatus, string> = {
+  'Pre-Order': 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]',
   Pending: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]',
   'Pending-Callback': 'bg-[#FEF9C3] text-[#854D0E] border-[#FDE047]',
   Confirmed: 'bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]',
@@ -62,6 +64,7 @@ export function AdminOrdersTab({
   const [slipOpen, setSlipOpen] = useState(false);
   const [orderOverride, setOrderOverride] = useState<OrderSlipOverride | null>(null);
   const [autoGenTrigger, setAutoGenTrigger] = useState(0);
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'Pre-Order'>('ALL');
 
   const handleGenerateSlipForOrder = (order: DbOrderRecord) => {
     const firstOrderItem = order.items[0];
@@ -87,6 +90,8 @@ export function AdminOrdersTab({
       itemsText: itemsText || 'Order items',
       total: order.total,
       buyerPhone: order.buyer_phone || '',
+      isPreOrder: Boolean(order.is_preorder || order.status === 'Pre-Order'),
+      expectedReopenAt: order.expected_reopen_at ?? null,
     });
     setSlipOpen(true);
     setAutoGenTrigger((n) => n + 1);
@@ -271,23 +276,80 @@ export function AdminOrdersTab({
         </div>
       )}
 
+      {/* Filter Pills */}
+      {orders.length > 0 && (() => {
+        const preOrderCount = orders.filter(
+          (o) => o.is_preorder || o.status === 'Pre-Order'
+        ).length;
+        return (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setStatusFilter('ALL')}
+              className={`min-h-[44px] rounded-xl px-3 text-xs font-bold border transition ${
+                statusFilter === 'ALL'
+                  ? 'bg-[#15803D] text-white border-[#15803D]'
+                  : 'bg-[#FAF7F2] text-[#1C1917] border-[#DDD5C7]'
+              }`}
+            >
+              All ({orders.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusFilter('Pre-Order')}
+              className={`min-h-[44px] rounded-xl px-3 text-xs font-bold border transition ${
+                statusFilter === 'Pre-Order'
+                  ? 'bg-[#B45309] text-white border-[#B45309]'
+                  : 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]'
+              }`}
+            >
+              Pre-Order ({preOrderCount})
+            </button>
+          </div>
+        );
+      })()}
+
       <div className="space-y-3">
-        {(filterPhone
-          ? orders.filter((o) => o.buyer_phone.replace(/\D/g, '').endsWith(filterPhone))
-          : orders
-        ).map((order) => {
+        {orders
+          .filter((o) => {
+            if (filterPhone && !o.buyer_phone.replace(/\D/g, '').endsWith(filterPhone)) {
+              return false;
+            }
+            if (statusFilter === 'Pre-Order') {
+              return Boolean(o.is_preorder || o.status === 'Pre-Order');
+            }
+            return true;
+          })
+          .map((order) => {
           const isPickup = /^pickup/i.test(order.buyer_address.trim());
+          const isPreOrder = Boolean(order.is_preorder || order.status === 'Pre-Order');
           const mapMatch = order.buyer_address.match(
             /https?:\/\/(?:maps\.google\.com|www\.google\.com\/maps)\S+/i
           );
           return (
             <article
               key={order.id}
-              className="rounded-2xl bg-[#FAF7F2] p-3.5 border border-[#E6DFD3] space-y-2.5"
+              className={`rounded-2xl p-3.5 border space-y-2.5 ${
+                isPreOrder
+                  ? 'bg-[#FEF3C7]/45 border-[#FDE68A]'
+                  : 'bg-[#FAF7F2] border-[#E6DFD3]'
+              }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-sm font-extrabold text-[#1F2937]">{order.order_code}</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="text-sm font-extrabold text-[#1F2937]">{order.order_code}</p>
+                    {isPreOrder && (
+                      <span className="inline-flex items-center rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-bold text-[#92400E] border border-[#FDE68A]">
+                        Pre-Order
+                      </span>
+                    )}
+                  </div>
+                  {isPreOrder && order.expected_reopen_at && (
+                    <p className="text-[11px] font-bold text-[#B45309]">
+                      Expected reopen: {formatReopenTime(order.expected_reopen_at)}
+                    </p>
+                  )}
                   <p className="text-xs font-bold text-[#1F2937]">{order.buyer_name}</p>
                   <p className="text-xs text-[#57534E]">
                     {order.buyer_phone || 'No customer phone'}

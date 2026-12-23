@@ -43,6 +43,8 @@ export const CONFIG: ShopConfig = {
   locked_at: null,
   reopen_at: null,
   closed_reason: null,
+  allow_preorder: false,
+  preorder_note: null,
   is_verified: false,
   village: 'Chumoukedima',
   invite_code_used: '',

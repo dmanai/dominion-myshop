@@ -66,7 +66,9 @@ export function TrustHeader({ config, shopSlug, onAdminClick, now }: TrustHeader
           <div className="mt-1.5">
             <span
               className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold border ${
-                availability.state === 'OPEN'
+                availability.isPreOrderOpen
+                  ? 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]'
+                  : availability.state === 'OPEN'
                   ? 'bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]'
                   : availability.state === 'SETUP'
                   ? 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]'
@@ -138,15 +140,17 @@ export function TrustHeader({ config, shopSlug, onAdminClick, now }: TrustHeader
       </div>
 
       <div className="mt-4 space-y-2">
-        <a
-          href={chatUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-5 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534] active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#15803D]"
-        >
-          <MessageCircle className="h-5 w-5 shrink-0" />
-          <span>Chat on WhatsApp</span>
-        </a>
+        {availability.state !== 'LOCKED' && (
+          <a
+            href={chatUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-5 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534] active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#15803D]"
+          >
+            <MessageCircle className="h-5 w-5 shrink-0" />
+            <span>Chat on WhatsApp</span>
+          </a>
+        )}
         <ShareShopButtons shopName={config.shop_name} shopSlug={shopSlug} />
       </div>
     </header>

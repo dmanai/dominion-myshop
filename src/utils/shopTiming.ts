@@ -5,6 +5,7 @@ export type EffectiveShopState = 'SETUP' | 'LOCKED' | 'CLOSED' | 'OPEN';
 export interface ShopAvailability {
   state: EffectiveShopState;
   canOrder: boolean;
+  isPreOrderOpen: boolean;
   badgeText: string;
   subText: string;
   autoUnlocked: boolean;
@@ -96,6 +97,8 @@ export function evaluateShopAvailability(
     | 'locked_at'
     | 'reopen_at'
     | 'closed_reason'
+    | 'allow_preorder'
+    | 'preorder_note'
     | 'open_time'
     | 'close_time'
     | 'closed_days'
@@ -140,15 +143,22 @@ export function evaluateShopAvailability(
 
   if (effectiveLocked) {
     const reason = (config.closed_reason || '').trim();
+    const isPreOrderOpen = Boolean(config.allow_preorder);
     let badgeText = 'Closed by Owner';
-    if (hasValidReopen && config.reopen_at) {
+    if (isPreOrderOpen) {
+      badgeText =
+        hasValidReopen && config.reopen_at
+          ? `Pre-Orders Open · Reopens ${formatReopenTime(config.reopen_at, now)}`
+          : 'Pre-Orders Open';
+    } else if (hasValidReopen && config.reopen_at) {
       badgeText = `Reopens ${formatReopenTime(config.reopen_at, now)}`;
     } else if (/^out of stock/i.test(reason)) {
       badgeText = 'Out of Stock';
     }
     return {
       state: 'LOCKED',
-      canOrder: false,
+      canOrder: isPreOrderOpen,
+      isPreOrderOpen,
       badgeText,
       subText: reason || 'Orders are temporarily paused by the shop owner.',
       autoUnlocked: false,
@@ -160,6 +170,7 @@ export function evaluateShopAvailability(
     return {
       state: 'SETUP',
       canOrder: false,
+      isPreOrderOpen: false,
       badgeText: 'Shop is being set up, coming soon',
       subText: 'The owner is preparing products. Please check back shortly.',
       autoUnlocked,
@@ -174,6 +185,7 @@ export function evaluateShopAvailability(
     return {
       state: 'CLOSED',
       canOrder: false,
+      isPreOrderOpen: false,
       badgeText: `🔴 Closed today - Opens ${openLabel} next open day`,
       subText: `Closed on ${todayName}.`,
       autoUnlocked,
@@ -185,6 +197,7 @@ export function evaluateShopAvailability(
     return {
       state: 'CLOSED',
       canOrder: false,
+      isPreOrderOpen: false,
       badgeText: `🔴 Closed - Opens in ${formatDiff(diff)} (${openLabel})`,
       subText: `Shop hours: ${openLabel} – ${closeLabel}`,
       autoUnlocked,
@@ -195,6 +208,7 @@ export function evaluateShopAvailability(
     return {
       state: 'CLOSED',
       canOrder: false,
+      isPreOrderOpen: false,
       badgeText: `🔴 Closed - Opens ${openLabel} Tomorrow`,
       subText: `Shop hours: ${openLabel} – ${closeLabel}`,
       autoUnlocked,
@@ -206,6 +220,7 @@ export function evaluateShopAvailability(
     return {
       state: 'OPEN',
       canOrder: true,
+      isPreOrderOpen: false,
       badgeText: `🟢 Open Now - Closes in ${formatDiff(remaining)}`,
       subText: `Shop hours: ${openLabel} – ${closeLabel}`,
       autoUnlocked,
@@ -215,6 +230,7 @@ export function evaluateShopAvailability(
   return {
     state: 'OPEN',
     canOrder: true,
+    isPreOrderOpen: false,
     badgeText: `🟢 Open Now - Closes ${closeLabel}`,
     subText: `Shop hours: ${openLabel} – ${closeLabel}`,
     autoUnlocked,

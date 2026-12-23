@@ -3,6 +3,7 @@ import { PackageSearch, Search } from 'lucide-react';
 import { getOrdersByBuyerPhone } from '../lib/shopService';
 import { BuyerOrderStatus, DbOrderRecord } from '../types';
 import { formatINR } from '../utils/whatsapp';
+import { formatReopenTime } from '../utils/shopTiming';
 import { SiteFooter } from './SiteFooter';
 
 interface TrackOrderPageProps {
@@ -10,6 +11,7 @@ interface TrackOrderPageProps {
 }
 
 const STATUS_BADGE: Record<BuyerOrderStatus, string> = {
+  'Pre-Order': 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]',
   Pending: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]',
   'Pending-Callback': 'bg-[#FEF9C3] text-[#854D0E] border-[#FDE047]',
   Confirmed: 'bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]',
@@ -110,10 +112,23 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-base font-extrabold text-[#1F2937]">{order.order_code}</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="text-base font-extrabold text-[#1F2937]">{order.order_code}</p>
+                    {(order.is_preorder || order.status === 'Pre-Order') && (
+                      <span className="inline-flex items-center rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-bold text-[#92400E] border border-[#FDE68A]">
+                        Pre-Order
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs font-bold text-[#15803D]">
                     {order.shop_name || (order.shop_slug ? order.shop_slug : 'Shop')}
                   </p>
+                  {(order.is_preorder || order.status === 'Pre-Order') &&
+                    order.expected_reopen_at && (
+                      <p className="text-[11px] font-bold text-[#B45309]">
+                        Expected reopen: {formatReopenTime(order.expected_reopen_at)}
+                      </p>
+                    )}
                   <p className="text-[11px] font-semibold text-[#57534E]">
                     Mode:{' '}
                     {/^pickup/i.test(order.buyer_address.trim()) ? 'Pickup' : 'Delivery'}

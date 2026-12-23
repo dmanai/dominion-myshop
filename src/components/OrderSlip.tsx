@@ -3,12 +3,15 @@ import { ClipboardPlus, Download, FileImage, CheckCircle2, MessageCircle } from 
 import { OrderSlipData, PLAN_LIMITS, ShopConfig } from '../types';
 import { downloadDataUrl, drawRoundedRect, wrapTextLines } from '../utils/canvasDraw';
 import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
+import { formatReopenTime } from '../utils/shopTiming';
 
 export interface OrderSlipOverride {
   orderCode: string;
   itemsText: string;
   total: number;
   buyerPhone: string;
+  isPreOrder?: boolean;
+  expectedReopenAt?: string | null;
 }
 
 interface OrderSlipProps {
@@ -80,17 +83,17 @@ export function OrderSlip({
     ctx.stroke();
 
     // Header pill
-    drawRoundedRect(ctx, 76, 86, 196, 40, 20);
-    ctx.fillStyle = '#ECFDF5';
+    drawRoundedRect(ctx, 76, 86, orderOverride?.isPreOrder ? 236 : 196, 40, 20);
+    ctx.fillStyle = orderOverride?.isPreOrder ? '#FEF3C7' : '#ECFDF5';
     ctx.fill();
-    ctx.strokeStyle = '#BBF7D0';
+    ctx.strokeStyle = orderOverride?.isPreOrder ? '#FDE68A' : '#BBF7D0';
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    ctx.fillStyle = '#15803D';
+    ctx.fillStyle = orderOverride?.isPreOrder ? '#92400E' : '#15803D';
     ctx.font = '700 18px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('ORDER SLIP', 102, 113);
+    ctx.fillText(orderOverride?.isPreOrder ? 'PRE-ORDER SLIP' : 'ORDER SLIP', 102, 113);
 
     // Timestamp badge on right
     const slipDate = new Date().toLocaleDateString('en-IN', {
@@ -160,6 +163,9 @@ export function OrderSlip({
     drawRow('Quantity', `${qty} ${qty === 1 ? 'unit' : 'units'}`);
     drawRow('Payment Mode', slipData.payment_mode === 'Advance' ? 'Advance' : 'Cash on Delivery (COD)');
     drawRow('Delivery Date', slipData.delivery_date || 'To be confirmed on WhatsApp');
+    if (orderOverride?.isPreOrder && orderOverride.expectedReopenAt) {
+      drawRow('Expected Reopen', formatReopenTime(orderOverride.expectedReopenAt));
+    }
 
     // Total beige box
     drawRoundedRect(ctx, 76, y + 4, width - 152, 92, 20);
@@ -210,11 +216,15 @@ export function OrderSlip({
   const buyerWaUrl = buyerWaPhone
     ? buildWhatsAppUrl(
         buyerWaPhone,
-        `Hello ${slipData.buyer_name.trim() || 'Customer'}, here is your order slip${
-          orderOverride ? ` (${orderOverride.orderCode})` : ''
-        } from ${config.shop_name}. ${
+        `Hello ${slipData.buyer_name.trim() || 'Customer'}, here is your ${
+          orderOverride?.isPreOrder ? 'pre-order' : 'order'
+        } slip${orderOverride ? ` (${orderOverride.orderCode})` : ''} from ${config.shop_name}. ${
           orderOverride ? `Items: ${orderOverride.itemsText}. ` : ''
-        }Total: ${formatINR(total)}. Thank you!`
+        }Total: ${formatINR(total)}.${
+          orderOverride?.isPreOrder && orderOverride.expectedReopenAt
+            ? ` Expected reopen: ${formatReopenTime(orderOverride.expectedReopenAt)}.`
+            : ''
+        } Thank you!`
       )
     : '';
 
@@ -390,7 +400,17 @@ export function OrderSlip({
 
       {pngUrl && (
         <div className="mt-4 rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3] space-y-3">
-          <p className="text-xs font-semibold text-[#57534E]">PNG Preview (no phone number)</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#57534E]">PNG Preview (no phone number)</p>
+            {orderOverride?.isPreOrder && (
+              <span className="inline-flex items-center rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-bold text-[#92400E] border border-[#FDE68A]">
+                Pre-Order
+                {orderOverride.expectedReopenAt
+                  ? ` · ${formatReopenTime(orderOverride.expectedReopenAt)}`
+                  : ''}
+              </span>
+            )}
+          </div>
           <img
             src={pngUrl}
             alt="Generated Order Slip Preview"

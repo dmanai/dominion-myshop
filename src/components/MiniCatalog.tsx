@@ -17,7 +17,7 @@ import {
 import { PLAN_LIMITS, ShopConfig, ShopItem } from '../types';
 import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
 import { computeDiscountedPrice } from '../utils/pricing';
-import { evaluateShopAvailability } from '../utils/shopTiming';
+import { evaluateShopAvailability, formatReopenTime } from '../utils/shopTiming';
 import { SafeImage } from './SafeImage';
 import { buildPublicShopUrl } from './ShareShopButtons';
 
@@ -206,16 +206,23 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: Min
       : `Delivery (${deliveryFee === 0 ? 'Free' : formatINR(deliveryFee)})`;
     const addressLine = isPickup ? `Pickup (${pickupAddr})` : cleanAddress;
 
+    const isPreOrder = Boolean(res.order.is_preorder || availability.isPreOrderOpen);
+    const reopenLabel =
+      (res.order.expected_reopen_at || config.reopen_at) &&
+      formatReopenTime(res.order.expected_reopen_at || config.reopen_at || '');
     const message = [
-      `New Order - ${config.shop_name}`,
+      isPreOrder ? `[PRE-ORDER] ${config.shop_name}` : `New Order - ${config.shop_name}`,
       `Order ID: ${orderCode}`,
+      isPreOrder && reopenLabel ? `Expected Reopen: ${reopenLabel}` : null,
       `- Item: ${orderingItem.name} (${orderingItem.size}) x ${safeQty} - ${formatINR(subtotal)}`,
       `- Subtotal: ${formatINR(subtotal)} | Pickup / Delivery: ${modeSummary} | Total: ${formatINR(total)}`,
       `- Name: ${cleanName}`,
       `- Phone: ${digits}`,
       `- Address: ${addressLine}`,
       `Track: https://myshop.hornbillaistudio.in/track`,
-    ].join('\n');
+    ]
+      .filter((line): line is string => Boolean(line))
+      .join('\n');
 
     const waUrl = buildWhatsAppUrl(config.whatsapp_number, message);
     setPlacedOrderCode(orderCode);
@@ -247,8 +254,14 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: Min
             {visibleItems.length === 1 ? 'item' : 'items'}
           </p>
         </div>
-        <span className="rounded-full bg-[#EFE9DF] px-2.5 py-1 text-xs font-semibold text-[#57534E]">
-          Tap to order
+        <span
+          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+            availability.isPreOrderOpen
+              ? 'bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]'
+              : 'bg-[#EFE9DF] text-[#57534E]'
+          }`}
+        >
+          {availability.isPreOrderOpen ? 'Tap to pre-order' : 'Tap to order'}
         </span>
       </div>
 
@@ -367,7 +380,7 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: Min
                         className="inline-flex min-w-0 flex-1 min-h-[48px] items-center justify-center gap-1 rounded-xl bg-[#15803D] px-2 py-2 text-xs font-bold leading-tight text-white text-center transition hover:bg-[#166534] active:scale-[0.98]"
                       >
                         <MessageCircle className="h-4 w-4 shrink-0" />
-                        <span>Order</span>
+                        <span>{availability.isPreOrderOpen ? 'Pre-Order' : 'Order'}</span>
                       </button>
                     ) : (
                       <button
@@ -661,6 +674,14 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: Min
                   </div>
                 </div>
 
+                {availability.isPreOrderOpen && (
+                  <div className="rounded-2xl bg-[#FEF3C7] p-3 border border-[#FDE68A] text-xs font-semibold text-[#92400E] leading-relaxed">
+                    Pre-Order — no advance payment needed yet. Shop confirms on WhatsApp when
+                    reopening
+                    {config.reopen_at ? ` (${formatReopenTime(config.reopen_at)})` : ''}.
+                  </div>
+                )}
+
                 {orderError && (
                   <p
                     role="alert"
@@ -676,7 +697,15 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: Min
                   className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm transition hover:bg-[#166534] disabled:opacity-60"
                 >
                   <MessageCircle className="h-5 w-5" />
-                  <span>{submitting ? 'Placing Order...' : 'Confirm & Order on WhatsApp'}</span>
+                  <span>
+                    {submitting
+                      ? availability.isPreOrderOpen
+                        ? 'Booking Pre-Order...'
+                        : 'Placing Order...'
+                      : availability.isPreOrderOpen
+                      ? 'Book Pre-Order'
+                      : 'Confirm & Order on WhatsApp'}
+                  </span>
                 </button>
               </form>
             )}

@@ -481,34 +481,85 @@ export function App() {
           {isClosedOrLocked && (
             <section
               role="status"
-              className="rounded-3xl bg-[#FFF7ED] p-5 text-center border-2 border-[#FED7AA] shadow-sm space-y-3"
+              className={`rounded-3xl p-5 text-center border-2 shadow-sm space-y-3 ${
+                availability.isPreOrderOpen
+                  ? 'bg-[#FEF3C7] border-[#FDE68A]'
+                  : 'bg-[#FFF7ED] border-[#FED7AA]'
+              }`}
             >
-              <h2 className="text-xl font-extrabold text-[#9A3412]">{closedHeadline}</h2>
+              {availability.isPreOrderOpen && (
+                <span className="inline-flex items-center rounded-full bg-white px-3 py-1 text-xs font-bold text-[#92400E] border border-[#FDE68A]">
+                  Pre-Orders Open
+                </span>
+              )}
 
-              {hasFutureReopen && config.reopen_at ? (
+              <h2
+                className={`text-xl font-extrabold ${
+                  availability.isPreOrderOpen ? 'text-[#92400E]' : 'text-[#9A3412]'
+                }`}
+              >
+                {closedHeadline}
+              </h2>
+
+              {hasFutureReopen && config.reopen_at && (
                 <div className="space-y-1">
-                  <p className="text-base font-extrabold text-[#7C2D12] tabular-nums">
+                  <p
+                    className={`text-base font-extrabold tabular-nums ${
+                      availability.isPreOrderOpen ? 'text-[#92400E]' : 'text-[#7C2D12]'
+                    }`}
+                  >
                     Reopening in {formatReopenCountdown(reopenMs - nowMs)}
                   </p>
-                  <p className="text-xs font-semibold text-[#9A3412]">
+                  <p
+                    className={`text-xs font-semibold ${
+                      availability.isPreOrderOpen ? 'text-[#B45309]' : 'text-[#9A3412]'
+                    }`}
+                  >
                     Opens {formatReopenTime(config.reopen_at, nowDate)}
                   </p>
                 </div>
-              ) : (
+              )}
+
+              {availability.isPreOrderOpen ? (
+                <p className="text-sm font-medium text-[#92400E] leading-relaxed">
+                  {(config.preorder_note || '').trim() ||
+                    'You can reserve items now. Your order will be confirmed on WhatsApp when the shop reopens.'}
+                </p>
+              ) : !hasFutureReopen ? (
                 <p className="text-sm font-medium text-[#7C2D12] leading-relaxed">
                   Need an update or want to pre-book? Message the owner on WhatsApp.
                 </p>
-              )}
+              ) : null}
 
-              <a
-                href={closedOwnerWaUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
-              >
-                <MessageCircle className="h-5 w-5 shrink-0" />
-                <span>Message Owner on WhatsApp</span>
-              </a>
+              <div className="space-y-2 pt-0.5">
+                {availability.isPreOrderOpen && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      document
+                        .getElementById('catalog-heading')
+                        ?.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                    className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#15803D] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
+                  >
+                    Browse &amp; Pre-Order Below
+                  </button>
+                )}
+
+                <a
+                  href={closedOwnerWaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl px-4 py-3 text-base font-bold transition ${
+                    availability.isPreOrderOpen
+                      ? 'bg-white text-[#92400E] border border-[#FDE68A] hover:bg-[#FAF7F2]'
+                      : 'bg-[#15803D] text-white shadow-sm hover:bg-[#166534]'
+                  }`}
+                >
+                  <MessageCircle className="h-5 w-5 shrink-0" />
+                  <span>Message Owner on WhatsApp</span>
+                </a>
+              </div>
             </section>
           )}
 
