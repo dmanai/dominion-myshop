@@ -128,6 +128,9 @@ export function AdminPanel({
     'manual'
   );
   const [lockCustomDateTime, setLockCustomDateTime] = useState('');
+  const [lockSaving, setLockSaving] = useState(false);
+  const [lockError, setLockError] = useState('');
+  const [lockSuccess, setLockSuccess] = useState('');
 
   useEffect(() => {
     setDraft(config);
@@ -528,26 +531,42 @@ export function AdminPanel({
                 <div className="grid grid-cols-[1fr_auto] gap-2">
                   <button
                     type="button"
+                    disabled={lockSaving}
                     onClick={() => {
-                      const nextConfig: ShopConfig = {
-                        ...draft,
-                        is_locked: false,
-                        locked_at: null,
-                        reopen_at: null,
-                        closed_reason: null,
-                        shop_status: 'LIVE',
-                      };
-                      setDraft(nextConfig);
-                      setLockPanelOpen(false);
-                      void onSave(nextConfig);
+                      void (async () => {
+                        setLockError('');
+                        setLockSuccess('');
+                        setLockSaving(true);
+                        const nextConfig: ShopConfig = {
+                          ...draft,
+                          is_locked: false,
+                          locked_at: null,
+                          reopen_at: null,
+                          closed_reason: null,
+                          shop_status: 'LIVE',
+                        };
+                        const err = await onSave(nextConfig);
+                        setLockSaving(false);
+                        if (err) {
+                          setLockError(err);
+                          return;
+                        }
+                        setDraft(nextConfig);
+                        setLockPanelOpen(false);
+                        setLockSuccess('Shop unlocked.');
+                        window.setTimeout(() => setLockSuccess(''), 3000);
+                      })();
                     }}
-                    className="inline-flex min-h-[48px] items-center justify-center rounded-2xl bg-[#FEF2F2] px-4 text-sm font-bold text-[#991B1B] border border-[#FECACA] transition hover:bg-[#FEE2E2]"
+                    className="inline-flex min-h-[48px] items-center justify-center rounded-2xl bg-[#FEF2F2] px-4 text-sm font-bold text-[#991B1B] border border-[#FECACA] transition hover:bg-[#FEE2E2] disabled:opacity-60"
                   >
-                    🔴 Shop Locked - Tap to Unlock
+                    {lockSaving ? 'Unlocking...' : '🔴 Shop Locked - Tap to Unlock'}
                   </button>
                   <button
                     type="button"
+                    disabled={lockSaving}
                     onClick={() => {
+                      setLockError('');
+                      setLockSuccess('');
                       if (!lockPanelOpen) {
                         setLockReason(draft.closed_reason || '');
                         if (draft.reopen_at) {
@@ -569,7 +588,7 @@ export function AdminPanel({
                       }
                       setLockPanelOpen((o) => !o);
                     }}
-                    className="inline-flex min-h-[48px] items-center justify-center rounded-2xl bg-[#EFE9DF] px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7]"
+                    className="inline-flex min-h-[48px] items-center justify-center rounded-2xl bg-[#EFE9DF] px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7] disabled:opacity-60"
                   >
                     {lockPanelOpen ? 'Close' : 'Edit Lock'}
                   </button>
@@ -577,7 +596,10 @@ export function AdminPanel({
               ) : (
                 <button
                   type="button"
+                  disabled={lockSaving}
                   onClick={() => {
+                    setLockError('');
+                    setLockSuccess('');
                     if (!lockPanelOpen) {
                       setLockReason(draft.closed_reason || '');
                       setLockPreset('manual');
@@ -585,10 +607,27 @@ export function AdminPanel({
                     }
                     setLockPanelOpen((o) => !o);
                   }}
-                  className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#ECFDF5] px-4 text-sm font-bold text-[#15803D] border border-[#BBF7D0] transition hover:bg-[#DCFCE7]"
+                  className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#ECFDF5] px-4 text-sm font-bold text-[#15803D] border border-[#BBF7D0] transition hover:bg-[#DCFCE7] disabled:opacity-60"
                 >
                   🟢 Shop Open - Tap to Lock
                 </button>
+              )}
+
+              {lockError && !lockPanelOpen && (
+                <p
+                  role="alert"
+                  className="rounded-xl bg-[#FEF2F2] px-3 py-2 text-xs font-bold text-[#991B1B] border border-[#FECACA]"
+                >
+                  {lockError}
+                </p>
+              )}
+              {lockSuccess && (
+                <p
+                  role="status"
+                  className="rounded-xl bg-[#ECFDF5] px-3 py-2 text-xs font-bold text-[#15803D] border border-[#BBF7D0]"
+                >
+                  {lockSuccess}
+                </p>
               )}
 
               {lockPanelOpen && (
@@ -610,6 +649,7 @@ export function AdminPanel({
                             type="button"
                             onClick={() => {
                               setLockReason(reason);
+                              setLockError('');
                               if (reason.startsWith('Out of stock')) {
                                 setLockPreset('manual');
                               }
@@ -638,7 +678,10 @@ export function AdminPanel({
                       id="lock-custom-reason"
                       type="text"
                       value={lockReason}
-                      onChange={(e) => setLockReason(e.target.value)}
+                      onChange={(e) => {
+                        setLockReason(e.target.value);
+                        setLockError('');
+                      }}
                       placeholder="e.g. Fresh batch arriving Friday morning"
                       className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-sm text-[#1F2937]"
                     />
@@ -659,7 +702,10 @@ export function AdminPanel({
                         <button
                           key={opt.id}
                           type="button"
-                          onClick={() => setLockPreset(opt.id)}
+                          onClick={() => {
+                            setLockPreset(opt.id);
+                            setLockError('');
+                          }}
                           className={`min-h-[44px] rounded-xl px-2.5 text-xs font-bold border transition ${
                             opt.id === 'manual' ? 'sm:col-span-2' : ''
                           } ${
@@ -677,57 +723,99 @@ export function AdminPanel({
                       <input
                         type="datetime-local"
                         value={lockCustomDateTime}
-                        onChange={(e) => setLockCustomDateTime(e.target.value)}
+                        onChange={(e) => {
+                          setLockCustomDateTime(e.target.value);
+                          setLockError('');
+                        }}
                         aria-label="Custom reopen date and time"
                         className="mt-1.5 w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-sm text-[#1F2937]"
                       />
                     )}
                   </div>
 
+                  {lockError && (
+                    <p
+                      role="alert"
+                      className="rounded-xl bg-[#FEF2F2] px-3 py-2 text-xs font-bold text-[#991B1B] border border-[#FECACA]"
+                    >
+                      {lockError}
+                    </p>
+                  )}
+
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <button
                       type="button"
-                      onClick={() => setLockPanelOpen(false)}
-                      className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-white px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7]"
+                      disabled={lockSaving}
+                      onClick={() => {
+                        setLockError('');
+                        setLockPanelOpen(false);
+                      }}
+                      className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-white px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7] disabled:opacity-60"
                     >
                       Cancel
                     </button>
                     <button
                       type="button"
+                      disabled={lockSaving}
                       onClick={() => {
-                        let reopenAt: string | null = null;
-                        const now = new Date();
-                        if (lockPreset === '1h') {
-                          reopenAt = new Date(now.getTime() + 60 * 60 * 1000).toISOString();
-                        } else if (lockPreset === '2h') {
-                          reopenAt = new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString();
-                        } else if (lockPreset === 'tomorrow9') {
-                          const t = new Date(now);
-                          t.setDate(t.getDate() + 1);
-                          t.setHours(9, 0, 0, 0);
-                          reopenAt = t.toISOString();
-                        } else if (lockPreset === 'custom' && lockCustomDateTime) {
-                          const parsed = new Date(lockCustomDateTime);
-                          if (Number.isFinite(parsed.getTime())) {
+                        void (async () => {
+                          setLockError('');
+                          setLockSuccess('');
+                          let reopenAt: string | null = null;
+                          const now = new Date();
+                          if (lockPreset === '1h') {
+                            reopenAt = new Date(now.getTime() + 60 * 60 * 1000).toISOString();
+                          } else if (lockPreset === '2h') {
+                            reopenAt = new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString();
+                          } else if (lockPreset === 'tomorrow9') {
+                            const t = new Date(now);
+                            t.setDate(t.getDate() + 1);
+                            t.setHours(9, 0, 0, 0);
+                            reopenAt = t.toISOString();
+                          } else if (lockPreset === 'custom') {
+                            if (!lockCustomDateTime.trim()) {
+                              setLockError('Please choose a valid future reopen date and time.');
+                              return;
+                            }
+                            const parsed = new Date(lockCustomDateTime);
+                            if (!Number.isFinite(parsed.getTime())) {
+                              setLockError('Invalid reopen date and time.');
+                              return;
+                            }
+                            if (parsed.getTime() <= now.getTime()) {
+                              setLockError('Reopen date and time must be in the future.');
+                              return;
+                            }
                             reopenAt = parsed.toISOString();
                           }
-                        }
 
-                        const nextConfig: ShopConfig = {
-                          ...draft,
-                          is_locked: true,
-                          locked_at: new Date().toISOString(),
-                          reopen_at: reopenAt,
-                          closed_reason: lockReason.trim() || null,
-                          shop_status: 'LOCKED',
-                        };
-                        setDraft(nextConfig);
-                        setLockPanelOpen(false);
-                        void onSave(nextConfig);
+                          const nextConfig: ShopConfig = {
+                            ...draft,
+                            is_locked: true,
+                            locked_at: now.toISOString(),
+                            reopen_at: reopenAt,
+                            closed_reason: lockReason.trim() || null,
+                            shop_status: 'LOCKED',
+                          };
+
+                          setLockSaving(true);
+                          const err = await onSave(nextConfig);
+                          setLockSaving(false);
+                          if (err) {
+                            setLockError(err);
+                            return;
+                          }
+                          setDraft(nextConfig);
+                          setLockPanelOpen(false);
+                          setLockSuccess(
+                            draft.is_locked ? 'Lock settings saved.' : 'Shop locked.'
+                          );
+                          window.setTimeout(() => setLockSuccess(''), 3000);
+                        })();
                       }}
-                      className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#991B1B] px-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#7F1D1D]"
+                      className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#991B1B] px-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#7F1D1D] disabled:opacity-60"
                     >
-                      {draft.is_locked ? 'Save Lock' : 'Lock Shop'}
+                      {lockSaving ? 'Saving...' : draft.is_locked ? 'Save Lock' : 'Lock Shop'}
                     </button>
                   </div>
                 </div>

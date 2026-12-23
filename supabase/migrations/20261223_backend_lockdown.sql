@@ -17,6 +17,8 @@ alter table public.shops
   add column if not exists closed_days text,
   add column if not exists is_locked boolean default false,
   add column if not exists locked_at timestamptz,
+  add column if not exists reopen_at timestamptz,
+  add column if not exists closed_reason text,
   add column if not exists is_verified boolean default false,
   add column if not exists village text,
   add column if not exists invite_code_used text,
@@ -69,6 +71,8 @@ select
   closed_days,
   is_locked,
   locked_at,
+  reopen_at,
+  closed_reason,
   is_verified,
   shop_type,
   fssai_number,
@@ -110,6 +114,8 @@ grant select (
   closed_days,
   is_locked,
   locked_at,
+  reopen_at,
+  closed_reason,
   is_verified,
   shop_type,
   fssai_number,
@@ -296,9 +302,10 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Shop not found.');
   end if;
 
-  -- Check shop LOCK (with 12h anti-forget expiry)
+  -- Check shop LOCK (auto-unlock if reopen_at passed, or 12h anti-forget expiry)
   if coalesce(v_shop.is_locked, false) = true
-     and (v_shop.locked_at is null or v_shop.locked_at > now() - interval '12 hours') then
+     and not (v_shop.reopen_at is not null and v_shop.reopen_at <= now())
+     and (v_shop.reopen_at is not null or v_shop.locked_at is null or v_shop.locked_at > now() - interval '12 hours') then
     return jsonb_build_object('ok', false, 'error', 'Shop is locked by owner.');
   end if;
 
