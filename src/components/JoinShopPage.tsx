@@ -76,7 +76,8 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
   const [reqSells, setReqSells] = useState('');
   const [reqPhone, setReqPhone] = useState('');
   const [reqSubmitting, setReqSubmitting] = useState(false);
-  const [reqMsg, setReqMsg] = useState('');
+  const [reqSuccess, setReqSuccess] = useState(false);
+  const [reqCooldown, setReqCooldown] = useState(false);
   const [reqErr, setReqErr] = useState('');
 
   useEffect(() => {
@@ -216,7 +217,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
   const handleRequestInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     setReqErr('');
-    setReqMsg('');
+    setReqSuccess(false);
     const digits = reqPhone.replace(/\D/g, '');
     if (!reqName.trim() || !reqVillage.trim() || !reqSells.trim()) {
       setReqErr('Please fill Name, Village, and What you sell.');
@@ -238,23 +239,23 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
       setReqErr(error);
       return;
     }
-    setReqMsg('Invite request sent! An admin will review and reply on WhatsApp.');
-    setReqName('');
-    setReqVillage('');
-    setReqSells('');
-    setReqPhone('');
+    // Keep form values visible so user sees what they submitted; block double-submit for 5s
+    setReqSuccess(true);
+    setReqCooldown(true);
+    window.setTimeout(() => setReqCooldown(false), 5000);
   };
 
   if (createdSlug) {
-    const publicLink = `${window.location.origin}/shop/${createdSlug}`;
+    const publicLink = `myshop.hornbillaistudio.in/shop/${createdSlug}`;
     const adminPath = `/shop/${createdSlug}/admin`;
+    const shopPath = `/shop/${createdSlug}`;
 
     const handleCopy = async () => {
       try {
-        await navigator.clipboard.writeText(publicLink);
+        await navigator.clipboard.writeText(`https://${publicLink}`);
       } catch {
         const el = document.createElement('textarea');
-        el.value = publicLink;
+        el.value = `https://${publicLink}`;
         document.body.appendChild(el);
         el.select();
         document.execCommand('copy');
@@ -267,22 +268,20 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
     return (
       <main className="mx-auto w-full max-w-[440px] px-4 py-8 overflow-x-hidden">
         <section className="rounded-3xl bg-white p-6 shadow-sm border border-[#E6DFD3] space-y-4 text-center">
-          <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#15803D] border border-[#BBF7D0]">
-            <CheckCircle2 className="h-8 w-8" />
+          <div className="rounded-xl bg-[#DCFCE7] border-2 border-[#16A34A] p-4 text-left space-y-2">
+            <p className="flex items-start gap-2 text-base font-extrabold text-[#14532D]">
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#16A34A]" />
+              <span>Shop Created! Your shop link: {publicLink}</span>
+            </p>
+            <p className="text-xs font-semibold text-[#14532D]">
+              Admin panel: {adminPath}
+            </p>
           </div>
 
-          <h1 className="text-2xl font-extrabold text-[#1F2937]">Shop Created!</h1>
           <p className="text-xs font-medium text-[#57534E]">
             Your shop starts in <strong>SETUP</strong> mode. Add products in Admin, then tap{' '}
             <strong>Open Shop</strong> when ready.
           </p>
-
-          <div className="rounded-2xl bg-[#FAF7F2] p-4 border border-[#E6DFD3] text-left space-y-2 text-sm">
-            <p className="font-semibold text-[#57534E]">Your link:</p>
-            <p className="font-extrabold text-[#15803D] break-all">{publicLink}</p>
-            <p className="pt-2 font-semibold text-[#57534E]">Your Admin:</p>
-            <p className="font-bold text-[#1F2937] break-all">{adminPath}</p>
-          </div>
 
           <div className="space-y-2.5 pt-1">
             <button
@@ -305,11 +304,19 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
 
             <button
               type="button"
-              onClick={() => onNavigate(adminPath)}
+              onClick={() => onNavigate(shopPath)}
               className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm"
             >
-              <span>Go to My Admin</span>
+              <span>Go to My Shop</span>
               <ArrowRight className="h-5 w-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate(adminPath)}
+              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-white px-4 text-sm font-bold text-[#15803D] border-2 border-[#15803D]"
+            >
+              <span>Go to My Admin</span>
             </button>
           </div>
         </section>
@@ -419,22 +426,40 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
             </div>
 
             {reqErr && (
-              <p role="alert" className="rounded-xl bg-[#FEF2F2] px-3 py-2 text-xs font-bold text-[#991B1B] border border-[#FECACA]">
+              <div
+                role="alert"
+                className="rounded-xl bg-[#FEE2E2] border-2 border-[#DC2626] p-4 text-base font-bold text-[#7F1D1D]"
+              >
                 {reqErr}
-              </p>
+              </div>
             )}
-            {reqMsg && (
-              <p className="rounded-xl bg-[#ECFDF5] px-3 py-2 text-xs font-bold text-[#15803D] border border-[#BBF7D0]">
-                {reqMsg}
-              </p>
+            {reqSuccess && (
+              <div
+                role="status"
+                className="rounded-xl bg-[#DCFCE7] border-2 border-[#16A34A] p-4 text-[#14532D] space-y-1.5"
+              >
+                <p className="flex items-start gap-2 text-base font-bold">
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#16A34A]" />
+                  <span>
+                    Request Sent! An admin will review and reply on WhatsApp within 24 hours.
+                  </span>
+                </p>
+                <p className="text-xs font-semibold text-[#14532D]">
+                  Name: {reqName} · Phone: {reqPhone} · Village: {reqVillage}
+                </p>
+              </div>
             )}
 
             <button
               type="submit"
-              disabled={reqSubmitting}
-              className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm disabled:opacity-60"
+              disabled={reqSubmitting || reqCooldown}
+              className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm disabled:opacity-70"
             >
-              {reqSubmitting ? 'Sending...' : 'Send Invite Request'}
+              {reqSubmitting
+                ? 'Sending...'
+                : reqCooldown
+                ? '✅ Request Sent'
+                : 'Send Invite Request'}
             </button>
           </form>
         ) : (
@@ -714,12 +739,12 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
             </label>
 
             {formError && (
-              <p
+              <div
                 role="alert"
-                className="rounded-xl bg-[#FEF2F2] px-3.5 py-2.5 text-sm font-bold text-[#991B1B] border border-[#FECACA]"
+                className="rounded-xl bg-[#FEE2E2] border-2 border-[#DC2626] p-4 text-base font-bold text-[#7F1D1D]"
               >
                 {formError}
-              </p>
+              </div>
             )}
 
             <button
