@@ -71,9 +71,62 @@ function mapProductRow(row: Record<string, unknown>, index: number): ShopItem {
   };
 }
 
+// Explicit public safe columns — NEVER select password_hash, bank_account, gst_number, trade_licence
+const PUBLIC_SHOP_COLUMNS = [
+  'id',
+  'slug',
+  'name',
+  'location',
+  'village',
+  'shop_photo',
+  'delivery_note',
+  'payment_note',
+  'status_text',
+  'delivery_fee',
+  'free_delivery_above',
+  'delivery_areas',
+  'delivery_time',
+  'pickup_available',
+  'delivery_available',
+  'pickup_address',
+  'map_lat',
+  'map_lng',
+  'map_address',
+  'plan',
+  'shop_status',
+  'open_time',
+  'close_time',
+  'closed_days',
+  'is_locked',
+  'locked_at',
+  'is_verified',
+  'shop_type',
+  'fssai_number',
+  'watermark_enabled',
+  'donate_qr_url',
+  'donate_upi',
+  'created_at',
+].join(', ');
+
+const PUBLIC_PRODUCT_COLUMNS = [
+  'id',
+  'shop_id',
+  'name',
+  'unit',
+  'size',
+  'price',
+  'photo',
+  'in_stock',
+  'stock_qty',
+  'track_stock',
+  'offer_type',
+  'offer_value',
+  'sort_order',
+].join(', ');
+
 /**
- * Fetches a shop and its products STRICTLY from Supabase.
- * NEVER returns hardcoded demo data.
+ * Fetches a shop and its products STRICTLY from Supabase using explicit safe column lists.
+ * NEVER selects password_hash, bank_account, gst_number, or trade_licence.
  */
 export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
   const cleanSlug = slug.trim().toLowerCase();
@@ -89,11 +142,27 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
   }
 
   try {
-    const { data: shopRow, error: shopError } = await supabase
-      .from('shops')
+    // Prefer safe public_shops view first, fall back to explicit safe column list on shops
+    let shopRow: Record<string, unknown> | null = null;
+    let shopError: { message: string } | null = null;
+
+    const viewRes = await supabase
+      .from('public_shops')
       .select('*')
       .eq('slug', cleanSlug)
       .maybeSingle<Record<string, unknown>>();
+
+    if (!viewRes.error && viewRes.data) {
+      shopRow = viewRes.data;
+    } else {
+      const tableRes = await supabase
+        .from('shops')
+        .select(PUBLIC_SHOP_COLUMNS)
+        .eq('slug', cleanSlug)
+        .maybeSingle<Record<string, unknown>>();
+      shopRow = tableRes.data;
+      shopError = tableRes.error;
+    }
 
     if (shopError) {
       console.error('[Supabase] Error fetching shop:', shopError);
@@ -110,7 +179,7 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
 
     const { data: productRows, error: productsError } = await supabase
       .from('products')
-      .select('*')
+      .select(PUBLIC_PRODUCT_COLUMNS)
       .eq('shop_id', shopId)
       .limit(enforcedLimit);
 
@@ -120,7 +189,7 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
     }
 
     const items: ShopItem[] = Array.isArray(productRows)
-      ? (productRows as Record<string, unknown>[])
+      ? (productRows as unknown as Record<string, unknown>[])
           .slice(0, enforcedLimit)
           .map((row, idx) => mapProductRow(row, idx))
       : [];
@@ -196,7 +265,8 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
         shopId,
         slug: asString(shopRow.slug, cleanSlug),
         config,
-        passwordHash: typeof shopRow.password_hash === 'string' ? shopRow.password_hash : null,
+        // password_hash is NEVER fetched to the client; auth runs via Edge Function
+        passwordHash: null,
         source: 'supabase',
       },
     };
@@ -216,22 +286,31 @@ async function sha256Hex(input: string): Promise<string> {
 }
 
 /**
- * Checks admin password strictly against `shops.password_hash` from Supabase.
- * ZERO hardcoded fallback password in frontend bundle.
+ * Server-side password verification via Supabase Edge Function `verify-shop-password`.
+ * NEVER fetches or compares password_hash on the frontend.
  */
 export async function verifyShopPassword(
   input: string,
-  storedHash: string | null
+  _storedHash: string | null,
+  slug?: string
 ): Promise<boolean> {
-  if (!storedHash || !input) {
+  if (!input || !slug || !isSupabaseConfigured || !supabase) {
     return false;
   }
-  const trimmed = storedHash.trim();
-  if (/^[a-f0-9]{64}$/i.test(trimmed)) {
-    const computed = await sha256Hex(input);
-    return computed.toLowerCase() === trimmed.toLowerCase();
+
+  try {
+    const { data, error } = await supabase.functions.invoke('verify-shop-password', {
+      body: { slug: slug.trim().toLowerCase(), password: input },
+    });
+    if (error || !data) {
+      console.error('[Auth] Edge Function verify-shop-password failed:', error);
+      return false;
+    }
+    return Boolean((data as { ok?: boolean }).ok);
+  } catch (err) {
+    console.error('[Auth] Unexpected verify error:', err);
+    return false;
   }
-  return input === trimmed;
 }
 
 function toNullable(val: string | undefined | null): string | null {
@@ -445,6 +524,7 @@ export async function createShopInSupabase(params: {
   shopType?: ShopType;
   fssaiNumber?: string;
   inviteCode?: string;
+  shopPhoto?: string;
 }): Promise<{ ok: true; slug: string } | { ok: false; error: string }> {
   if (!isSupabaseConfigured || !supabase) {
     const message = 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.';
@@ -490,6 +570,7 @@ export async function createShopInSupabase(params: {
     shop_type: params.shopType || 'General',
     fssai_number: params.fssaiNumber?.trim() || null,
     invite_code_used: params.inviteCode?.trim().toUpperCase() || null,
+    shop_photo: params.shopPhoto?.trim() || null,
   };
 
   let lastError: { message: string } | null = null;
@@ -602,39 +683,102 @@ export async function createOrderInSupabase(params: {
   const orderCode = generateOrderCode(params.shopSlug);
   const phone10 = normalizePhone10(params.buyerPhone);
 
-  const basePayload = {
-    shop_id: params.shopId,
-    order_code: orderCode,
-    buyer_name: params.buyerName.trim(),
-    buyer_phone: phone10,
-    buyer_address: params.buyerAddress.trim(),
-    items: params.items,
-    total: params.total,
-    status: 'Pending',
+  // Try server-side Edge Function / RPC `create_order_secure` first (ignores client price!)
+  try {
+    const fulfilmentMode = /^pickup/i.test(params.buyerAddress.trim()) ? 'Pickup' : 'Delivery';
+    const edgeRes = await supabase.functions.invoke('create-order-secure', {
+      body: {
+        shop_slug: params.shopSlug,
+        items: params.items.map((i) => ({ product_id: i.id, qty: i.qty })),
+        buyer_name: params.buyerName.trim(),
+        buyer_phone: phone10,
+        buyer_address: params.buyerAddress.trim(),
+        fulfilment_mode: fulfilmentMode,
+        client_total: params.total,
+      },
+    });
+    const edgeData = edgeRes.data as {
+      ok?: boolean;
+      error?: string;
+      order_id?: string;
+      order_code?: string;
+      total?: number;
+      items?: OrderItemSummary[];
+    } | null;
+
+    if (!edgeRes.error && edgeData?.ok) {
+      return {
+        ok: true,
+        order: {
+          id: edgeData.order_id || '',
+          shop_id: params.shopId,
+          shop_slug: params.shopSlug,
+          order_code: edgeData.order_code || orderCode,
+          buyer_name: params.buyerName.trim(),
+          buyer_phone: phone10,
+          buyer_address: params.buyerAddress.trim(),
+          items: edgeData.items || params.items,
+          total: Number(edgeData.total) || params.total,
+          status: 'Pending',
+          created_at: new Date().toISOString(),
+        },
+      };
+    }
+
+    if (edgeData && edgeData.ok === false && edgeData.error) {
+      return { ok: false, error: edgeData.error };
+    }
+  } catch {
+    // Edge Function not yet deployed — try Postgres RPC `create_order_secure` directly
+  }
+
+  try {
+    const fulfilmentMode = /^pickup/i.test(params.buyerAddress.trim()) ? 'Pickup' : 'Delivery';
+    const { data: rpcData, error: rpcErr } = await supabase.rpc('create_order_secure', {
+      p_shop_slug: params.shopSlug,
+      p_items: params.items.map((i) => ({ product_id: i.id, qty: i.qty })),
+      p_buyer_name: params.buyerName.trim(),
+      p_buyer_phone: phone10,
+      p_buyer_address: params.buyerAddress.trim(),
+      p_fulfilment_mode: fulfilmentMode,
+    });
+    if (!rpcErr && rpcData && typeof rpcData === 'object') {
+      const r = rpcData as {
+        ok?: boolean;
+        error?: string;
+        order_id?: string;
+        order_code?: string;
+        total?: number;
+        items?: OrderItemSummary[];
+      };
+      if (r.ok) {
+        return {
+          ok: true,
+          order: {
+            id: r.order_id || '',
+            shop_id: params.shopId,
+            shop_slug: params.shopSlug,
+            order_code: r.order_code || orderCode,
+            buyer_name: params.buyerName.trim(),
+            buyer_phone: phone10,
+            buyer_address: params.buyerAddress.trim(),
+            items: r.items || params.items,
+            total: Number(r.total) || params.total,
+            status: 'Pending',
+            created_at: new Date().toISOString(),
+          },
+        };
+      }
+      if (r.error) return { ok: false, error: r.error };
+    }
+  } catch {
+    // RPC not yet applied in Supabase SQL Editor — return explicit security error
+  }
+
+  return {
+    ok: false,
+    error: 'Secure order endpoint not deployed. Run 20261223_backend_lockdown.sql in Supabase.',
   };
-
-  let result = await supabase
-    .from('orders')
-    .insert({ ...basePayload, shop_slug: params.shopSlug })
-    .select('*')
-    .single<Record<string, unknown>>();
-
-  if (result.error && /Could not find the 'shop_slug' column/i.test(result.error.message)) {
-    result = await supabase
-      .from('orders')
-      .insert(basePayload)
-      .select('*')
-      .single<Record<string, unknown>>();
-  }
-
-  if (result.error || !result.data) {
-    console.error('[Supabase] Error creating order:', result.error);
-    return { ok: false, error: result.error?.message || 'Failed to save order.' };
-  }
-
-  const mapped = mapOrderRow(result.data);
-  if (!mapped.shop_slug) mapped.shop_slug = params.shopSlug;
-  return { ok: true, order: mapped };
 }
 
 /**
@@ -858,7 +1002,9 @@ export async function getOwnerProfile(
 
   const { data, error } = await supabase
     .from('shops')
-    .select('*')
+    .select(
+      'id, name, owner_name, owner_phone, owner_address, bank_account, bank_ifsc, bank_name, upi_id, gst_number, trade_licence, fssai_number, session_minutes'
+    )
     .eq('id', shopId)
     .maybeSingle<Record<string, unknown>>();
 
@@ -929,13 +1075,14 @@ export async function changeShopPassword(
   shopId: string,
   currentPassword: string,
   newPassword: string,
-  storedHash: string | null
+  storedHash: string | null,
+  slug?: string
 ): Promise<{ error: string | null }> {
   if (!isSupabaseConfigured || !supabase) {
     return { error: 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.' };
   }
 
-  const ok = await verifyShopPassword(currentPassword, storedHash);
+  const ok = await verifyShopPassword(currentPassword, storedHash, slug);
   if (!ok) {
     return { error: 'Current password is wrong.' };
   }

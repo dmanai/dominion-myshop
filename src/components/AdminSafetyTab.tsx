@@ -45,7 +45,7 @@ export function AdminSafetyTab({ shopId, shopSlug, config }: AdminSafetyTabProps
   const [loading, setLoading] = useState(false);
 
   const [newCode, setNewCode] = useState('');
-  const [newVillage, setNewVillage] = useState(config.village || config.town || '');
+  const [newVillage, setNewVillage] = useState(config.village || config.town || 'Chumoukedima');
   const [newMaxUses, setNewMaxUses] = useState(5);
   const [warnReason, setWarnReason] = useState('');
   const [notice, setNotice] = useState('');
@@ -202,14 +202,14 @@ export function AdminSafetyTab({ shopId, shopSlug, config }: AdminSafetyTabProps
             type="text"
             value={newCode}
             onChange={(e) => setNewCode(e.target.value.toUpperCase())}
-            placeholder="ALONG-01"
+            placeholder="TRIBAL-01"
             className="min-h-[44px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-2.5 text-sm font-bold text-[#1F2937]"
           />
           <input
             type="text"
             value={newVillage}
             onChange={(e) => setNewVillage(e.target.value)}
-            placeholder="Village"
+            placeholder="Chumoukedima"
             className="min-h-[44px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-2.5 text-sm text-[#1F2937]"
           />
           <input

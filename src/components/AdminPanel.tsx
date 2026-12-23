@@ -133,7 +133,7 @@ export function AdminPanel({
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setCheckingAuth(true);
-    const ok = await verifyShopPassword(passwordInput, passwordHash);
+    const ok = await verifyShopPassword(passwordInput, passwordHash, shopSlug || '');
     setCheckingAuth(false);
     if (ok) {
       setIsAuthenticated(true);
@@ -200,7 +200,7 @@ export function AdminPanel({
     return {
       ...draft,
       shop_name: draft.shop_name.trim() || 'My Nagaland Shop',
-      town: draft.town.trim() || 'Kohima, Nagaland',
+      town: draft.town.trim() || 'Chumoukedima, Nagaland',
       whatsapp_number: sanitizePhoneDigits(draft.whatsapp_number),
       upi_id: draft.upi_id.trim(),
       slip_text: draft.slip_text.trim(),
@@ -1008,7 +1008,7 @@ export function AdminPanel({
                 type="text"
                 value={draft.delivery_areas}
                 onChange={(e) => updateField('delivery_areas', e.target.value)}
-                placeholder="e.g. Saiha, Lawngtlai"
+                placeholder="e.g. Chumoukedima, Nagaland"
                 className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
               />
             </div>
@@ -1454,6 +1454,7 @@ export function AdminPanel({
           shopId={shopId}
           shopSlug={shopSlug || ''}
           shopName={draft.shop_name || config.shop_name}
+          shopPhoto={draft.shop_photo || config.shop_photo}
           shopWhatsapp={draft.whatsapp_number || config.whatsapp_number}
           passwordHash={passwordHash}
           sessionMinutes={sessionMinutes}

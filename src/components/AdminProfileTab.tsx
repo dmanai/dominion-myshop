@@ -8,6 +8,7 @@ import {
   Lock,
   MessageCircle,
   Save,
+  Upload,
   User,
 } from 'lucide-react';
 import {
@@ -17,11 +18,14 @@ import {
   saveOwnerProfileSection,
 } from '../lib/shopService';
 import { buildWhatsAppUrl } from '../utils/whatsapp';
+import { processImageUpload } from '../utils/imageRule';
+import { SafeImage } from './SafeImage';
 
 interface AdminProfileTabProps {
   shopId: string | null;
   shopSlug: string;
   shopName: string;
+  shopPhoto?: string;
   shopWhatsapp: string;
   passwordHash: string | null;
   sessionMinutes: number;
@@ -55,6 +59,7 @@ export function AdminProfileTab({
   shopId,
   shopSlug,
   shopName,
+  shopPhoto = '',
   shopWhatsapp,
   passwordHash,
   sessionMinutes,
@@ -64,6 +69,7 @@ export function AdminProfileTab({
 }: AdminProfileTabProps) {
   const [profile, setProfile] = useState<OwnerProfileData>(EMPTY_PROFILE);
   const [editableShopName, setEditableShopName] = useState(shopName);
+  const [currentPhoto, setCurrentPhoto] = useState(shopPhoto);
   const [loading, setLoading] = useState(false);
 
   const [msg, setMsg] = useState<Record<string, string>>({});
@@ -143,7 +149,8 @@ export function AdminProfileTab({
       shopId,
       currPass,
       newPass,
-      passwordHash
+      passwordHash,
+      shopSlug
     );
     if (error) {
       setError('pass', error);
@@ -281,6 +288,43 @@ export function AdminProfileTab({
             className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
           />
           <p className="mt-1 text-[11px] font-semibold text-[#57534E]">Slug (read-only): {shopSlug}</p>
+        </div>
+
+        <div className="space-y-2 rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3]">
+          <span className="block text-xs font-bold text-[#57534E]">Change Shop Photo</span>
+          <div className="flex items-center gap-3">
+            <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full bg-[#ECFDF5] border border-[#BBF7D0]">
+              <SafeImage src={currentPhoto} alt={editableShopName || 'Shop'} kind="shop" />
+            </div>
+            <label className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#EFE9DF] px-3.5 text-xs font-bold text-[#1C1917] border border-[#DDD5C7]">
+              <Upload className="h-4 w-4 shrink-0" />
+              <span>Change Shop Photo</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png"
+                className="sr-only"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file || !shopId) return;
+                  const res = await processImageUpload(file);
+                  if (!res.ok || !res.dataUrl) {
+                    setError('owner', res.error || 'Could not process photo.');
+                    return;
+                  }
+                  const { error } = await saveOwnerProfileSection(shopId, {
+                    shop_photo: res.dataUrl,
+                  });
+                  if (error) setError('owner', error);
+                  else {
+                    setCurrentPhoto(res.dataUrl);
+                    setNotice('owner', 'Shop photo updated ✅');
+                  }
+                }}
+              />
+            </label>
+          </div>
+          <p className="text-[11px] text-[#57534E]">Auto-compressed to &lt;= 180KB (JPG/PNG).</p>
         </div>
 
         {err.owner && <p className="text-xs font-bold text-[#991B1B]">{err.owner}</p>}

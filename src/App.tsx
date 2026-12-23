@@ -146,18 +146,18 @@ export function App() {
     if (route.mode === 'terms') {
       document.title = 'Terms & Guidelines — MyShop';
     } else if (route.mode === 'join') {
-      document.title = 'Create Your Shop in 1 Minute — Dominion';
+      document.title = 'Create Your Shop in 1 Minute — MyShop';
     } else if (route.mode === 'track') {
-      document.title = 'Track Your Order — Dominion';
+      document.title = 'Track Your Order — MyShop';
     } else if (route.mode === 'home') {
-      document.title = 'Dominion WhatsApp Shop';
+      document.title = 'MyShop — Hornbill AI Studio / Tribal Harvest';
     } else if (config.shop_name) {
       document.title =
         route.mode === 'admin'
           ? `Admin — ${config.shop_name}`
           : `${config.shop_name}${config.town ? ` — ${config.town}` : ''}`;
     } else {
-      document.title = 'Dominion WhatsApp Shop';
+      document.title = 'MyShop — Hornbill AI Studio / Tribal Harvest';
     }
   }, [config.shop_name, config.town, route.mode]);
 
@@ -241,8 +241,11 @@ export function App() {
 
             <div>
               <h1 className="text-2xl font-extrabold text-[#1F2937]">
-                Dominion WhatsApp Shop
+                MyShop - Hornbill AI Studio
               </h1>
+              <p className="mt-1 text-xs font-bold text-[#15803D]">
+                Tribal Harvest Initiative · Chumoukedima, Nagaland
+              </p>
               <p className="mt-1.5 text-sm text-[#57534E]">
                 Simple WhatsApp-first mini shops for small businesses.
               </p>

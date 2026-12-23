@@ -7,6 +7,8 @@ import {
   Eye,
   EyeOff,
   Store,
+  Upload,
+  X,
 } from 'lucide-react';
 import {
   checkSlugAvailable,
@@ -15,6 +17,7 @@ import {
   verifyInviteCode,
 } from '../lib/shopService';
 import { ShopType } from '../types';
+import { processImageUpload } from '../utils/imageRule';
 import { SiteFooter } from './SiteFooter';
 import { DonateCard } from './DonateCard';
 
@@ -40,6 +43,9 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
   // Create Shop fields
   const [inviteCode, setInviteCode] = useState('');
   const [shopName, setShopName] = useState('');
+  const [shopPhoto, setShopPhoto] = useState('');
+  const [photoError, setPhotoError] = useState('');
+  const [photoCompressing, setPhotoCompressing] = useState(false);
   const [slug, setSlug] = useState('');
   const [slugEditedManually, setSlugEditedManually] = useState(false);
   const [slugStatus, setSlugStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
@@ -116,6 +122,23 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
     fssaiChecks.expiryDate &&
     fssaiChecks.noStale;
 
+  const handleShopPhotoPick = async (file: File | undefined) => {
+    if (!file) return;
+    setPhotoError('');
+    if (!['image/jpeg', 'image/png', 'image/jpg'].includes(file.type.toLowerCase())) {
+      setPhotoError('Please choose a JPG or PNG image.');
+      return;
+    }
+    setPhotoCompressing(true);
+    const res = await processImageUpload(file);
+    setPhotoCompressing(false);
+    if (!res.ok || !res.dataUrl) {
+      setPhotoError(res.error || 'Could not process image.');
+      return;
+    }
+    setShopPhoto(res.dataUrl);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
@@ -175,6 +198,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
       shopType,
       fssaiNumber: fssaiNumber.trim(),
       inviteCode: cleanInvite,
+      shopPhoto,
     });
     setSubmitting(false);
 
@@ -359,7 +383,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
                 required
                 value={reqVillage}
                 onChange={(e) => setReqVillage(e.target.value)}
-                placeholder="e.g. Along, Kohima, Dimapur, Mokokchung, Mon"
+                placeholder="e.g. Chumoukedima, Nagaland"
                 className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
               />
             </div>
@@ -425,7 +449,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
                 required
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                placeholder="e.g. ALONG-01 or KOHIMA-01"
+                placeholder="e.g. TRIBAL-01 or CHUMOU-01"
                 className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base font-bold text-[#1F2937]"
               />
             </div>
@@ -440,9 +464,78 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
                 required
                 value={shopName}
                 onChange={(e) => setShopName(e.target.value)}
-                placeholder="e.g. Dimapur Fresh Mart"
+                placeholder="e.g. Tribal Harvest - Chumoukedima"
                 className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
               />
+            </div>
+
+            {/* Optional Shop Photo */}
+            <div className="space-y-2 rounded-2xl bg-[#FAF7F2] p-3.5 border border-[#E6DFD3]">
+              <label className="block text-sm font-semibold text-[#1F2937]">
+                Shop Photo <span className="text-xs font-normal text-[#57534E]">(optional)</span>
+              </label>
+
+              <div className="flex items-center gap-3">
+                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-[#ECFDF5] border border-[#BBF7D0] flex items-center justify-center">
+                  {shopPhoto ? (
+                    <img
+                      src={shopPhoto}
+                      alt={shopName || 'Shop photo preview'}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span className="text-lg font-extrabold text-[#15803D]">
+                      {(shopName.trim() || 'TH')
+                        .split(/\s+/)
+                        .map((w) => w[0] || '')
+                        .join('')
+                        .slice(0, 2)
+                        .toUpperCase()}
+                    </span>
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1 flex flex-wrap gap-2">
+                  <label className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#EFE9DF] px-3.5 text-xs font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]">
+                    <Upload className="h-4 w-4 shrink-0" />
+                    <span>{photoCompressing ? 'Compressing...' : 'Choose Photo'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png"
+                      className="sr-only"
+                      onChange={(e) => {
+                        void handleShopPhotoPick(e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {shopPhoto && (
+                    <button
+                      type="button"
+                      onClick={() => setShopPhoto('')}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-white px-3 text-xs font-bold text-[#991B1B] border border-[#FECACA]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      <span>Remove</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <p className="text-[11px] font-medium text-[#57534E]">
+                Shop front / stall / logo - Customers trust shops with photo. Example: Tribal
+                Harvest, Chumoukedima
+              </p>
+              {!shopPhoto && (
+                <p className="text-[11px] font-semibold text-[#15803D]">
+                  You can add photo later in My Profile
+                </p>
+              )}
+              {photoError && (
+                <p role="alert" className="text-xs font-bold text-[#991B1B]">
+                  {photoError}
+                </p>
+              )}
             </div>
 
             <div>
@@ -458,11 +551,11 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
                   setSlugEditedManually(true);
                   setSlug(toSlug(e.target.value));
                 }}
-                placeholder="dimapur-fresh-mart"
+                placeholder="tribal-harvest"
                 className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
               />
               <p className="mt-1 text-xs text-[#57534E] break-all">
-                /shop/{slug || 'your-shop'}
+                /shop/{slug || 'tribal-harvest'}
               </p>
               {slugStatus === 'checking' && (
                 <p className="mt-1 text-xs font-medium text-[#57534E]">Checking availability...</p>
@@ -491,7 +584,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
                 type="text"
                 value={village}
                 onChange={(e) => setVillage(e.target.value)}
-                placeholder="e.g. Kohima, Along, Dimapur"
+                placeholder="e.g. Chumoukedima"
                 className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
               />
             </div>

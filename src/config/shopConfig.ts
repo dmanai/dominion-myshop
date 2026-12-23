@@ -35,7 +35,7 @@ export const CONFIG: ShopConfig = {
   is_locked: false,
   locked_at: null,
   is_verified: false,
-  village: '',
+  village: 'Chumoukedima',
   invite_code_used: '',
   shop_type: 'General',
   fssai_number: '',
