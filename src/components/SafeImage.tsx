@@ -60,6 +60,7 @@ export function SafeImage({
       alt={alt}
       className={className}
       loading={kind === 'product' ? 'lazy' : undefined}
+      decoding="async"
       onError={() => setFailed(true)}
     />
   );

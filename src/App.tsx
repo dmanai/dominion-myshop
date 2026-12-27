@@ -150,6 +150,19 @@ export function App() {
   }, [route.mode, route.slug]);
 
   useEffect(() => {
+    const allowIndexing = import.meta.env.VITE_ALLOW_INDEXING === 'true';
+    const isPrivateRoute = route.mode === 'track' || route.mode === 'admin' || Boolean(notFoundSlug);
+    const robotsContent =
+      allowIndexing && !isPrivateRoute ? 'index, follow' : 'noindex, nofollow';
+
+    let robotsMeta = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    if (!robotsMeta) {
+      robotsMeta = document.createElement('meta');
+      robotsMeta.name = 'robots';
+      document.head.appendChild(robotsMeta);
+    }
+    robotsMeta.content = robotsContent;
+
     if (route.mode === 'terms') {
       document.title = 'Terms & Guidelines — MyShop';
     } else if (route.mode === 'join') {
@@ -157,16 +170,16 @@ export function App() {
     } else if (route.mode === 'track') {
       document.title = 'Track Your Order — MyShop';
     } else if (route.mode === 'home') {
-      document.title = 'MyShop — Hornbill AI Studio / Tribal Harvest';
+      document.title = 'MyShop — Hornbill AI Studio · Nagaland';
     } else if (config.shop_name) {
       document.title =
         route.mode === 'admin'
           ? `Admin — ${config.shop_name}`
           : `${config.shop_name}${config.town ? ` — ${config.town}` : ''}`;
     } else {
-      document.title = 'MyShop — Hornbill AI Studio / Tribal Harvest';
+      document.title = 'MyShop — Hornbill AI Studio · Nagaland';
     }
-  }, [config.shop_name, config.town, route.mode]);
+  }, [config.shop_name, config.town, route.mode, notFoundSlug]);
 
   useEffect(() => {
     try {
@@ -282,14 +295,28 @@ export function App() {
             </div>
 
             <div className="space-y-3 pt-1">
-              <button
-                type="button"
-                onClick={() => navigateTo('/join?mode=request')}
+              <a
+                href="/shop/beads"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('/shop/beads');
+                }}
                 className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
               >
                 <Store className="h-5 w-5" />
+                <span>View Live Demo Shop</span>
+              </a>
+
+              <a
+                href="/join?mode=request"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('/join?mode=request');
+                }}
+                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-white px-4 text-base font-bold text-[#15803D] border-2 border-[#15803D] transition hover:bg-[#ECFDF5]"
+              >
                 <span>Request Invite</span>
-              </button>
+              </a>
 
               <form
                 onSubmit={(e) => {
@@ -316,7 +343,7 @@ export function App() {
                     value={homeInviteCode}
                     onChange={(e) => setHomeInviteCode(e.target.value.toUpperCase())}
                     placeholder="MS-XXXXXX"
-                    className="min-w-0 flex-1 min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base font-bold text-[#1F2937]"
+                    className="min-w-0 flex-1 min-h-[48px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base font-bold text-[#1F2937] placeholder:text-[#57534E]"
                   />
                   <button
                     type="submit"
@@ -327,14 +354,84 @@ export function App() {
                 </div>
               </form>
 
-              <button
-                type="button"
-                onClick={() => navigateTo('/track')}
+              <a
+                href="/track"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('/track');
+                }}
                 className="inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-xl bg-transparent px-4 text-sm font-semibold text-[#57534E] transition hover:text-[#1C1917]"
               >
                 <PackageSearch className="h-4 w-4 text-[#15803D]" />
                 <span>Track Your Order</span>
-              </button>
+              </a>
+            </div>
+          </section>
+
+          {/* How Ordering Works */}
+          <section className="rounded-3xl bg-white p-5 shadow-sm border border-[#E6DFD3] space-y-3">
+            <h2 className="text-base font-extrabold text-[#1F2937] text-center">
+              How Ordering Works
+            </h2>
+            <ol className="space-y-2.5 text-left text-sm text-[#57534E]">
+              <li className="flex items-start gap-3">
+                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#ECFDF5] text-xs font-extrabold text-[#15803D] border border-[#BBF7D0]">
+                  1
+                </span>
+                <span>
+                  <strong className="text-[#1F2937]">Pick an item</strong> from the shop&apos;s
+                  menu.
+                </span>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#ECFDF5] text-xs font-extrabold text-[#15803D] border border-[#BBF7D0]">
+                  2
+                </span>
+                <span>
+                  <strong className="text-[#1F2937]">Enter name &amp; phone</strong> for delivery
+                  or pickup.
+                </span>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#ECFDF5] text-xs font-extrabold text-[#15803D] border border-[#BBF7D0]">
+                  3
+                </span>
+                <span>
+                  <strong className="text-[#1F2937]">Send order on WhatsApp</strong> directly to
+                  the seller — zero app download, zero commission.
+                </span>
+              </li>
+            </ol>
+          </section>
+
+          {/* Clear Pricing */}
+          <section className="rounded-3xl bg-white p-5 shadow-sm border border-[#E6DFD3] space-y-3">
+            <div className="text-center">
+              <h2 className="text-base font-extrabold text-[#1F2937]">Simple One-Time Pricing</h2>
+              <p className="text-xs text-[#57534E]">No monthly fees. No commission on orders.</p>
+            </div>
+            <div className="grid grid-cols-1 gap-2.5">
+              <div className="flex items-center justify-between rounded-2xl bg-[#FAF7F2] px-4 py-3 border border-[#E6DFD3]">
+                <div>
+                  <p className="text-sm font-extrabold text-[#1F2937]">Free</p>
+                  <p className="text-xs text-[#57534E]">Up to 4 products</p>
+                </div>
+                <span className="text-sm font-extrabold text-[#15803D]">₹0</span>
+              </div>
+              <div className="flex items-center justify-between rounded-2xl bg-[#ECFDF5] px-4 py-3 border border-[#BBF7D0]">
+                <div>
+                  <p className="text-sm font-extrabold text-[#1F2937]">Starter Kit</p>
+                  <p className="text-xs text-[#57534E]">Up to 15 products + Order Kit</p>
+                </div>
+                <span className="text-sm font-extrabold text-[#15803D]">₹499</span>
+              </div>
+              <div className="flex items-center justify-between rounded-2xl bg-[#FAF7F2] px-4 py-3 border border-[#E6DFD3]">
+                <div>
+                  <p className="text-sm font-extrabold text-[#1F2937]">Complete Kit</p>
+                  <p className="text-xs text-[#57534E]">Up to 25 products + Order Kit</p>
+                </div>
+                <span className="text-sm font-extrabold text-[#15803D]">₹999</span>
+              </div>
             </div>
           </section>
 
@@ -405,14 +502,29 @@ export function App() {
 
   if (notFoundSlug) {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] flex items-center justify-center px-4">
-        <div className="max-w-[460px] w-full rounded-3xl bg-white p-6 text-center shadow-sm border border-[#E6DFD3] space-y-3">
+      <div className="min-h-screen bg-[#FAF7F2] flex items-center justify-center px-4 py-8">
+        <div className="max-w-[460px] w-full rounded-3xl bg-white p-6 text-center shadow-sm border border-[#E6DFD3] space-y-4">
+          <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#15803D] border border-[#BBF7D0]">
+            <Store className="h-7 w-7" />
+          </div>
           <h1 className="text-2xl font-extrabold text-[#1F2937] break-words">
-            Shop not found - {notFoundSlug}
+            Shop not available
           </h1>
-          <p className="text-sm text-[#57534E]">
-            No matching shop exists in Supabase table <span className="font-semibold">shops</span>.
+          <p className="text-sm text-[#57534E] leading-relaxed">
+            This shop link isn&apos;t active right now. Please check the link with the seller or
+            explore our live demo shop.
           </p>
+          <a
+            href="/shop/beads"
+            onClick={(e) => {
+              e.preventDefault();
+              navigateTo('/shop/beads');
+            }}
+            className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
+          >
+            <Store className="h-5 w-5" />
+            <span>Explore Live Demo Shop</span>
+          </a>
           <SiteFooter
             onJoinClick={() => navigateTo('/join')}
             onTermsClick={() => navigateTo('/terms')}
@@ -585,14 +697,17 @@ export function App() {
               <span>Chat on WhatsApp</span>
             </a>
 
-            <button
-              type="button"
-              onClick={() => navigateTo('/track')}
+            <a
+              href="/track"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/track');
+              }}
               className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-white px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#FAF7F2]"
             >
               <PackageSearch className="h-4 w-4 text-[#15803D]" />
               <span>Track Your Order</span>
-            </button>
+            </a>
           </div>
 
           <ShopFaq config={config} onTrackClick={() => navigateTo('/track')} />

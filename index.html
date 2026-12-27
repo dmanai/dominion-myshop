@@ -4,26 +4,120 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#15803D" />
+    <meta name="robots" content="noindex, nofollow" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="MyShop" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="apple-touch-icon" href="/icon-192.svg" />
-    <title>MyShop — Hornbill AI Studio</title>
+    <title>MyShop — Hornbill AI Studio · Nagaland</title>
     <meta
       name="description"
-      content="Simple, trusted WhatsApp-first mini shop for Nagaland small businesses. Browse freely and order directly on WhatsApp."
+      content="Simple, trusted WhatsApp-first mini shops for Nagaland small businesses. Browse freely and order directly on WhatsApp — zero app download, zero commission."
     />
+    <meta property="og:site_name" content="MyShop — Hornbill AI Studio" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="MyShop — Hornbill AI Studio · Nagaland" />
+    <meta
+      property="og:description"
+      content="Simple, trusted WhatsApp-first mini shops for Nagaland small businesses. Browse freely and order directly on WhatsApp."
+    />
+    <meta property="og:image" content="https://myshop.hornbillaistudio.in/og-myshop.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="MyShop — Hornbill AI Studio · Nagaland" />
+    <meta
+      name="twitter:description"
+      content="Simple, trusted WhatsApp-first mini shops for Nagaland small businesses."
+    />
+    <meta name="twitter:image" content="https://myshop.hornbillaistudio.in/og-myshop.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <style>
+      .myshop-shell {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #faf7f2;
+        color: #1f2937;
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        padding: 24px;
+        text-align: center;
+      }
+      .myshop-shell-card {
+        width: 100%;
+        max-width: 340px;
+        background: #ffffff;
+        border: 1px solid #e6dfd3;
+        border-radius: 24px;
+        padding: 28px 20px;
+      }
+      .myshop-shell-badge {
+        display: inline-block;
+        background: #ecfdf5;
+        color: #15803d;
+        border: 1px solid #bbf7d0;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        padding: 4px 12px;
+        margin-bottom: 12px;
+      }
+      .myshop-shell-title {
+        font-size: 20px;
+        font-weight: 800;
+        margin: 0 0 6px;
+        color: #1f2937;
+      }
+      .myshop-shell-sub {
+        font-size: 13px;
+        font-weight: 500;
+        color: #57534e;
+        margin: 0;
+      }
+      .myshop-shell-bar {
+        margin: 18px auto 0;
+        height: 4px;
+        width: 96px;
+        border-radius: 999px;
+        background: #e6dfd3;
+        overflow: hidden;
+        position: relative;
+      }
+      .myshop-shell-bar::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 45%;
+        background: #15803d;
+        border-radius: 999px;
+        animation: myshop-load 1.1s ease-in-out infinite alternate;
+      }
+      @keyframes myshop-load {
+        from { transform: translateX(-10%); }
+        to { transform: translateX(130%); }
+      }
+    </style>
   </head>
   <body class="bg-[#FAF7F2] text-[#1F2937] antialiased">
-    <div id="root"></div>
+    <div id="root">
+      <div class="myshop-shell" role="status" aria-live="polite">
+        <div class="myshop-shell-card">
+          <span class="myshop-shell-badge">Hornbill AI Studio</span>
+          <h1 class="myshop-shell-title">MyShop</h1>
+          <p class="myshop-shell-sub">Loading WhatsApp shop…</p>
+          <div class="myshop-shell-bar" aria-hidden="true"></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

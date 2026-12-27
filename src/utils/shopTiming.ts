@@ -11,8 +11,42 @@ export interface ShopAvailability {
   autoUnlocked: boolean;
 }
 
+const IST_TIMEZONE = 'Asia/Kolkata';
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+
+interface IstDateParts {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  weekday: string;
+}
+
+function getIstParts(date: Date): IstDateParts {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: IST_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    weekday: 'short',
+    hour12: false,
+  });
+  const parts = formatter.formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value || '';
+  const rawHour = Number(get('hour'));
+  return {
+    year: Number(get('year')),
+    month: Number(get('month')),
+    day: Number(get('day')),
+    hour: rawHour === 24 ? 0 : rawHour,
+    minute: Number(get('minute')),
+    weekday: get('weekday').slice(0, 3),
+  };
+}
 
 function formatTime12(hhmm: string): string {
   const [hStr, mStr] = hhmm.split(':');
@@ -41,26 +75,32 @@ function formatDiff(minutes: number): string {
 export function formatReopenTime(reopenIso: string, now: Date = new Date()): string {
   const target = new Date(reopenIso);
   if (!Number.isFinite(target.getTime())) return '';
+
   const timeStr = target.toLocaleTimeString('en-IN', {
+    timeZone: IST_TIMEZONE,
     hour: 'numeric',
     minute: '2-digit',
     hour12: true,
   });
+
+  const targetIst = getIstParts(target);
+  const nowIst = getIstParts(now);
+
   const sameDay =
-    target.getFullYear() === now.getFullYear() &&
-    target.getMonth() === now.getMonth() &&
-    target.getDate() === now.getDate();
+    targetIst.year === nowIst.year &&
+    targetIst.month === nowIst.month &&
+    targetIst.day === nowIst.day;
   if (sameDay) return `Today at ${timeStr}`;
 
-  const tomorrow = new Date(now);
-  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowIst = getIstParts(new Date(now.getTime() + 24 * 60 * 60 * 1000));
   const isTomorrow =
-    target.getFullYear() === tomorrow.getFullYear() &&
-    target.getMonth() === tomorrow.getMonth() &&
-    target.getDate() === tomorrow.getDate();
+    targetIst.year === tomorrowIst.year &&
+    targetIst.month === tomorrowIst.month &&
+    targetIst.day === tomorrowIst.day;
   if (isTomorrow) return `Tomorrow at ${timeStr}`;
 
   const dateStr = target.toLocaleDateString('en-IN', {
+    timeZone: IST_TIMEZONE,
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -82,12 +122,8 @@ export function formatReopenCountdown(msRemaining: number): string {
 }
 
 /**
- * Evaluates shop availability with strict priority:
- *   LOCK > TIMING > SETUP
- *
- * Auto-unlock rules:
- *   - If reopen_at is set and <= now, auto-unlocks immediately.
- *   - If locked for > 12 hours without reopen_at, lock expires at next Open Time.
+ * Evaluates shop availability strictly in IST (Asia/Kolkata, UTC+5:30)
+ * with priority: LOCK > TIMING > SETUP
  */
 export function evaluateShopAvailability(
   config: Pick<
@@ -109,10 +145,12 @@ export function evaluateShopAvailability(
   const closeTime = config.close_time || '20:00';
   const closedDays = Array.isArray(config.closed_days) ? config.closed_days : [];
 
+  const ist = getIstParts(now);
   const openMins = parseMinutes(openTime, 9 * 60);
   const closeMins = parseMinutes(closeTime, 20 * 60);
-  const nowMins = now.getHours() * 60 + now.getMinutes();
-  const todayName = DAY_NAMES[now.getDay()];
+  const nowMins = ist.hour * 60 + ist.minute;
+  const todayName =
+    DAY_NAMES.find((d) => d.toLowerCase() === ist.weekday.toLowerCase()) || ist.weekday;
   const isClosedDay = closedDays.some(
     (d) => d.trim().toLowerCase() === todayName.toLowerCase()
   );
@@ -133,7 +171,6 @@ export function evaluateShopAvailability(
   } else if (effectiveLocked && config.locked_at) {
     const lockedMs = new Date(config.locked_at).getTime();
     if (Number.isFinite(lockedMs) && now.getTime() - lockedMs >= TWELVE_HOURS_MS) {
-      // Auto-unlock once next open time arrives after 12h lock
       if (!isClosedDay && nowMins >= openMins && nowMins < closeMins) {
         effectiveLocked = false;
         autoUnlocked = true;
@@ -177,7 +214,7 @@ export function evaluateShopAvailability(
     };
   }
 
-  // 3. Check TIMING (Open/Close hours + Closed days)
+  // 3. Check TIMING (strictly in IST)
   const openLabel = formatTime12(openTime);
   const closeLabel = formatTime12(closeTime);
 
@@ -187,7 +224,7 @@ export function evaluateShopAvailability(
       canOrder: false,
       isPreOrderOpen: false,
       badgeText: `🔴 Closed today - Opens ${openLabel} next open day`,
-      subText: `Closed on ${todayName}.`,
+      subText: `Closed on ${todayName} (IST).`,
       autoUnlocked,
     };
   }
@@ -198,8 +235,8 @@ export function evaluateShopAvailability(
       state: 'CLOSED',
       canOrder: false,
       isPreOrderOpen: false,
-      badgeText: `🔴 Closed - Opens in ${formatDiff(diff)} (${openLabel})`,
-      subText: `Shop hours: ${openLabel} – ${closeLabel}`,
+      badgeText: `🔴 Closed - Opens in ${formatDiff(diff)} (${openLabel} IST)`,
+      subText: `Shop hours: ${openLabel} – ${closeLabel} IST`,
       autoUnlocked,
     };
   }
@@ -209,8 +246,8 @@ export function evaluateShopAvailability(
       state: 'CLOSED',
       canOrder: false,
       isPreOrderOpen: false,
-      badgeText: `🔴 Closed - Opens ${openLabel} Tomorrow`,
-      subText: `Shop hours: ${openLabel} – ${closeLabel}`,
+      badgeText: `🔴 Closed - Opens ${openLabel} Tomorrow (IST)`,
+      subText: `Shop hours: ${openLabel} – ${closeLabel} IST`,
       autoUnlocked,
     };
   }
@@ -222,7 +259,7 @@ export function evaluateShopAvailability(
       canOrder: true,
       isPreOrderOpen: false,
       badgeText: `🟢 Open Now - Closes in ${formatDiff(remaining)}`,
-      subText: `Shop hours: ${openLabel} – ${closeLabel}`,
+      subText: `Shop hours: ${openLabel} – ${closeLabel} IST`,
       autoUnlocked,
     };
   }
@@ -231,8 +268,8 @@ export function evaluateShopAvailability(
     state: 'OPEN',
     canOrder: true,
     isPreOrderOpen: false,
-    badgeText: `🟢 Open Now - Closes ${closeLabel}`,
-    subText: `Shop hours: ${openLabel} – ${closeLabel}`,
+    badgeText: `🟢 Open Now - Closes ${closeLabel} IST`,
+    subText: `Shop hours: ${openLabel} – ${closeLabel} IST`,
     autoUnlocked,
   };
 }

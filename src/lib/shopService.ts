@@ -14,6 +14,7 @@ import {
   ShopWarningRecord,
 } from '../types';
 import { OfferType } from '../utils/pricing';
+import { DEMO_BEADS_PRODUCTS, isDemoShopSlug } from '../utils/demoShop';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 export interface LoadedShopResult {
@@ -184,19 +185,24 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
     const { data: productRows, error: productsError } = await supabase
       .from('products')
       .select(PUBLIC_PRODUCT_COLUMNS)
-      .eq('shop_id', shopId)
-      .limit(enforcedLimit);
+      .eq('shop_id', shopId);
 
     if (productsError) {
       console.error('[Supabase] Error fetching products:', productsError);
       return { status: 'error', message: productsError.message };
     }
 
-    const items: ShopItem[] = Array.isArray(productRows)
-      ? (productRows as unknown as Record<string, unknown>[])
-          .slice(0, enforcedLimit)
-          .map((row, idx) => mapProductRow(row, idx))
+    const dbItems: ShopItem[] = Array.isArray(productRows)
+      ? (productRows as unknown as Record<string, unknown>[]).map((row, idx) =>
+          mapProductRow(row, idx)
+        )
       : [];
+
+    // Safe fallback for demo shop /shop/beads so it never opens empty
+    const items: ShopItem[] =
+      dbItems.length === 0 && isDemoShopSlug(cleanSlug) ? DEMO_BEADS_PRODUCTS : dbItems;
+    // Never hide or lock out already-created products on existing shops
+    const effectiveLimit = Math.max(enforcedLimit, items.length);
 
     const config: ShopConfig = {
       shop_name: asString(shopRow.name) || asString(shopRow.shop_name) || cleanSlug,
@@ -274,7 +280,7 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
       watermark_enabled: Boolean(shopRow.watermark_enabled),
       warning_count: Math.max(0, Number(shopRow.warning_count) || 0),
       plan: dbPlan,
-      product_limit: enforcedLimit,
+      product_limit: effectiveLimit,
       items,
     };
 
@@ -430,7 +436,7 @@ export async function saveShopToSupabase(
     return { error: shopError.message };
   }
 
-  const enforcedLimit = PLAN_LIMITS[config.plan];
+  const enforcedLimit = Math.max(PLAN_LIMITS[config.plan], config.items.length);
   const allowedItems = config.items.slice(0, enforcedLimit);
 
   const { error: deleteError } = await supabase.from('products').delete().eq('shop_id', shopId);
@@ -834,9 +840,12 @@ export async function createOrderInSupabase(params: {
 }
 
 /**
- * Fetches all orders matching a buyer's phone number (no buyer login).
+ * Securely tracks a single order via Supabase RPC `track_order_secure`.
+ * Requires BOTH exact order_code AND full 10-digit phone number.
+ * Never queries `orders` directly with anon SELECT by phone alone.
  */
-export async function getOrdersByBuyerPhone(
+export async function trackOrderSecure(
+  orderCodeRaw: string,
   phoneRaw: string
 ): Promise<{ ok: true; orders: DbOrderRecord[] } | { ok: false; error: string }> {
   if (!isSupabaseConfigured || !supabase) {
@@ -845,43 +854,50 @@ export async function getOrdersByBuyerPhone(
     return { ok: false, error: message };
   }
 
+  const cleanCode = orderCodeRaw.trim().toUpperCase();
   const phone10 = normalizePhone10(phoneRaw);
+
+  if (!cleanCode) {
+    return { ok: false, error: 'Please enter your exact Order Code.' };
+  }
   if (phone10.length !== 10) {
-    return { ok: false, error: 'Please enter a valid 10-digit phone number.' };
+    return { ok: false, error: 'Please enter your full 10-digit phone number.' };
   }
 
-  const { data, error } = await supabase
-    .from('orders')
-    .select('*')
-    .or(`buyer_phone.eq.${phone10},buyer_phone.eq.91${phone10}`)
-    .order('created_at', { ascending: false });
+  try {
+    const { data, error } = await supabase.rpc('track_order_secure', {
+      p_order_code: cleanCode,
+      p_phone: phone10,
+    });
 
-  if (error) {
-    console.error('[Supabase] Error fetching buyer orders:', error);
-    return { ok: false, error: error.message };
-  }
-
-  const rows = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
-  const shopIds = Array.from(new Set(rows.map((r) => asString(r.shop_id)).filter(Boolean)));
-  const shopMap = new Map<string, { name: string; slug: string }>();
-
-  if (shopIds.length > 0) {
-    const { data: shopRows } = await supabase
-      .from('shops')
-      .select('*')
-      .in('id', shopIds);
-
-    if (Array.isArray(shopRows)) {
-      for (const s of shopRows as Record<string, unknown>[]) {
-        const id = asString(s.id);
-        const slug = asString(s.slug);
-        const name = asString(s.name) || asString(s.shop_name) || slug;
-        if (id) shopMap.set(id, { name, slug });
-      }
+    if (error) {
+      console.error('[Supabase] track_order_secure RPC error:', error);
+      return {
+        ok: false,
+        error:
+          'Order tracking service is temporarily unavailable. Please run the latest SQL migration or contact the seller on WhatsApp.',
+      };
     }
-  }
 
-  return { ok: true, orders: rows.map((row) => mapOrderRow(row, shopMap)) };
+    const rows = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+    return { ok: true, orders: rows.map((row) => mapOrderRow(row)) };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Could not track order.';
+    return { ok: false, error: message };
+  }
+}
+
+/**
+ * Deprecated: phone-only order lookup is disabled for buyer privacy.
+ * Always use `trackOrderSecure(orderCode, phone)`.
+ */
+export async function getOrdersByBuyerPhone(
+  _phoneRaw: string
+): Promise<{ ok: true; orders: DbOrderRecord[] } | { ok: false; error: string }> {
+  return {
+    ok: false,
+    error: 'Both Order Code and full 10-digit phone number are required to track an order.',
+  };
 }
 
 /**

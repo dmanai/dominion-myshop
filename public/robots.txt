@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /track
+Disallow: /*/admin
+
+Sitemap: https://myshop.hornbillaistudio.in/sitemap.xml

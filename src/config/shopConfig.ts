@@ -8,6 +8,13 @@ import { ShopConfig } from '../types';
 export const ADMIN_WHATSAPP = (import.meta.env.VITE_ADMIN_WHATSAPP || '').replace(/\D/g, '');
 
 /**
+ * Platform support WhatsApp number for seller plan upgrades & onboarding.
+ * Set VITE_SUPPORT_WHATSAPP in .env / Vercel env (digits with country code, e.g. 919862XXXXXX).
+ * Never falls back to the seller's own number.
+ */
+export const SUPPORT_WHATSAPP = (import.meta.env.VITE_SUPPORT_WHATSAPP || '').replace(/\D/g, '');
+
+/**
  * Empty base shape only — ZERO hardcoded passwords, ZERO hardcoded demo shops or products.
  * All shops, products, and password hashes are loaded strictly from Supabase.
  */

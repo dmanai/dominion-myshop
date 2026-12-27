@@ -25,7 +25,8 @@ export function DonateCard({ qrUrl = '', upiId = '' }: DonateCardProps) {
   const [hidden, setHidden] = useState<boolean>(() => wasDonatedRecently());
   const [thankYou, setThankYou] = useState(false);
 
-  if (hidden && !thankYou) {
+  // Hide unfinished donation card when no QR image is configured
+  if ((hidden && !thankYou) || !qrUrl.trim()) {
     return null;
   }
 

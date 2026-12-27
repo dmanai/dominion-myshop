@@ -99,14 +99,20 @@ export function ShopFaq({ config, onTrackClick }: ShopFaqProps) {
       q: 'How do I track my order?',
       content: (
         <div className="space-y-2">
-          <p>Track with your phone number anytime on our Track page.</p>
-          <button
-            type="button"
-            onClick={onTrackClick}
+          <p>
+            Track on our Track page using <strong>both</strong> your exact Order Code (from your
+            WhatsApp order message) and your full 10-digit phone number.
+          </p>
+          <a
+            href="/track"
+            onClick={(e) => {
+              e.preventDefault();
+              onTrackClick();
+            }}
             className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#EFE9DF] px-3.5 text-xs font-bold text-[#1C1917] border border-[#DDD5C7]"
           >
             Open /track
-          </button>
+          </a>
         </div>
       ),
     },

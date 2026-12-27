@@ -16,6 +16,12 @@
   textarea {
     font-size: 16px;
   }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #57534e;
+    opacity: 1;
+  }
 }
 
 /* Print safety: hide Tracker, Config, Slip buttons, and nav chrome */

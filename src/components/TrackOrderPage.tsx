@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { PackageSearch, Search } from 'lucide-react';
-import { getOrdersByBuyerPhone } from '../lib/shopService';
+import { trackOrderSecure } from '../lib/shopService';
 import { BuyerOrderStatus, DbOrderRecord } from '../types';
 import { formatINR } from '../utils/whatsapp';
 import { formatReopenTime } from '../utils/shopTiming';
@@ -22,6 +22,7 @@ const STATUS_BADGE: Record<BuyerOrderStatus, string> = {
 };
 
 export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
+  const [orderCode, setOrderCode] = useState('');
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
@@ -31,10 +32,22 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
   const handleTrack = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+
+    const cleanCode = orderCode.trim().toUpperCase();
+    const digits = phone.replace(/\D/g, '');
+    if (!cleanCode) {
+      setError('Please enter your exact Order Code (e.g. BE-1234).');
+      return;
+    }
+    if (digits.length < 10) {
+      setError('Please enter your full 10-digit phone number.');
+      return;
+    }
+
     setLoading(true);
     setSearched(false);
 
-    const res = await getOrdersByBuyerPhone(phone);
+    const res = await trackOrderSecure(cleanCode, digits);
     setLoading(false);
     setSearched(true);
 
@@ -47,6 +60,8 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
     setOrders(res.orders);
   };
 
+  const backSlug = orders.find((o) => o.shop_slug)?.shop_slug;
+
   return (
     <main className="mx-auto w-full max-w-[440px] px-4 pt-6 pb-20 space-y-4 overflow-x-hidden">
       <section className="rounded-3xl bg-white p-5 shadow-sm border border-[#E6DFD3]">
@@ -57,22 +72,44 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
           <div>
             <h1 className="text-xl font-extrabold text-[#1F2937]">Track Your Order</h1>
             <p className="text-xs font-medium text-[#57534E]">
-              Enter your phone number. No login or password needed.
+              Enter both your exact Order Code and full 10-digit phone number.
             </p>
           </div>
         </div>
 
         <form onSubmit={(e) => void handleTrack(e)} className="mt-4 space-y-3">
-          <input
-            type="tel"
-            inputMode="numeric"
-            maxLength={10}
-            value={phone}
-            onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-            placeholder="Enter 10-digit phone number"
-            aria-label="Buyer phone number"
-            className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
-          />
+          <div>
+            <label htmlFor="track-order-code" className="block text-sm font-semibold text-[#1F2937] mb-1">
+              Order Code
+            </label>
+            <input
+              id="track-order-code"
+              type="text"
+              required
+              autoCapitalize="characters"
+              value={orderCode}
+              onChange={(e) => setOrderCode(e.target.value.toUpperCase())}
+              placeholder="e.g. BE-1234"
+              className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base font-bold text-[#1F2937] placeholder:text-[#57534E] focus:border-[#15803D] focus:bg-white focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="track-phone" className="block text-sm font-semibold text-[#1F2937] mb-1">
+              Full Phone Number (10 digits)
+            </label>
+            <input
+              id="track-phone"
+              type="tel"
+              inputMode="numeric"
+              required
+              maxLength={10}
+              value={phone}
+              onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+              placeholder="Enter full 10-digit phone number"
+              className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] placeholder:text-[#57534E] focus:border-[#15803D] focus:bg-white focus:outline-none"
+            />
+          </div>
 
           <button
             type="submit"
@@ -82,6 +119,10 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
             <Search className="h-5 w-5" />
             <span>{loading ? 'Searching...' : 'Track Order'}</span>
           </button>
+
+          <p className="text-[11px] font-medium text-[#57534E] text-center">
+            Both fields are required to protect buyer privacy.
+          </p>
         </form>
 
         {error && (
@@ -96,9 +137,10 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
 
       {searched && !error && orders.length === 0 && (
         <section className="rounded-3xl bg-white p-6 text-center shadow-sm border border-[#E6DFD3]">
-          <p className="text-sm font-bold text-[#1F2937]">No orders found for this number.</p>
+          <p className="text-sm font-bold text-[#1F2937]">No matching order found.</p>
           <p className="mt-1 text-xs text-[#57534E]">
-            Check the 10-digit phone number you used when placing the order.
+            Double-check both your exact Order Code and full 10-digit phone number from your
+            WhatsApp order message.
           </p>
         </section>
       )}
@@ -167,43 +209,52 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
                 <p className="text-base font-extrabold text-[#15803D]">{formatINR(order.total)}</p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => onNavigate(order.shop_slug ? `/shop/${order.shop_slug}` : '/')}
+              <a
+                href={order.shop_slug ? `/shop/${order.shop_slug}` : '/'}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate(order.shop_slug ? `/shop/${order.shop_slug}` : '/');
+                }}
                 className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#EFE9DF] px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
               >
                 Back to {order.shop_name || 'Shop'}
-              </button>
+              </a>
             </article>
           ))}
         </section>
       )}
 
-      <button
-        type="button"
-        onClick={() => {
-          const slug = orders.find((o) => o.shop_slug)?.shop_slug;
-          onNavigate(slug ? `/shop/${slug}` : '/');
+      <a
+        href={backSlug ? `/shop/${backSlug}` : '/'}
+        onClick={(e) => {
+          e.preventDefault();
+          onNavigate(backSlug ? `/shop/${backSlug}` : '/');
         }}
         className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#EFE9DF] px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
       >
-        Back to Shop
-      </button>
+        {backSlug ? 'Back to Shop' : 'Back to Home'}
+      </a>
 
       <div className="rounded-3xl bg-white p-4 text-center shadow-sm border border-[#E6DFD3] space-y-2.5">
         <p className="text-xs font-semibold text-[#57534E]">
           Want to open your own WhatsApp-first shop?
         </p>
-        <button
-          type="button"
-          onClick={() => onNavigate('/join?mode=request')}
+        <a
+          href="/join?mode=request"
+          onClick={(e) => {
+            e.preventDefault();
+            onNavigate('/join?mode=request');
+          }}
           className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#15803D] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#166534]"
         >
           Request Invite
-        </button>
+        </a>
       </div>
 
-      <SiteFooter onJoinClick={() => onNavigate('/join?mode=request')} />
+      <SiteFooter
+        onJoinClick={() => onNavigate('/join?mode=request')}
+        onTermsClick={() => onNavigate('/terms')}
+      />
     </main>
   );
 }

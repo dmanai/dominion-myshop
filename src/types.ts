@@ -15,8 +15,20 @@ export type PlanTier = 'Free' | 'Premium' | 'Gold';
 
 export const PLAN_LIMITS: Record<PlanTier, number> = {
   Free: 4,
-  Premium: 8,
-  Gold: 16,
+  Premium: 15,
+  Gold: 25,
+};
+
+export const PLAN_LABELS: Record<PlanTier, string> = {
+  Free: 'Free',
+  Premium: 'Starter Kit (₹499)',
+  Gold: 'Complete Kit (₹999)',
+};
+
+export const PLAN_PRICES: Record<PlanTier, string> = {
+  Free: 'Free',
+  Premium: '₹499 one-time',
+  Gold: '₹999 one-time',
 };
 
 export type ShopLifecycleStatus = 'SETUP' | 'LIVE' | 'LOCKED' | 'PAUSED';
@@ -91,7 +103,7 @@ export interface OrderSlipData {
   delivery_date: string;
 }
 
-export const MAX_ITEMS = 16;
+export const MAX_ITEMS = 25;
 
 export const ORDER_STATUSES: OrderStatus[] = [
   'NEW',

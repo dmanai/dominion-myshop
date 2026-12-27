@@ -23,12 +23,14 @@ import {
   Users,
 } from 'lucide-react';
 import { verifyShopPassword } from '../lib/shopService';
-import { ADMIN_WHATSAPP } from '../config/shopConfig';
+import { ADMIN_WHATSAPP, SUPPORT_WHATSAPP } from '../config/shopConfig';
 import { checkBannedItemContent } from '../utils/bannedItems';
 import {
   OrderSlipData,
   OrderStatus,
+  PLAN_LABELS,
   PLAN_LIMITS,
+  PLAN_PRICES,
   PlanTier,
   ShopConfig,
   ShopItem,
@@ -180,7 +182,8 @@ export function AdminPanel({
   };
 
   const effectivePlan: PlanTier = draft.plan in PLAN_LIMITS ? draft.plan : 'Free';
-  const productLimit = draft.product_limit || PLAN_LIMITS[effectivePlan];
+  // Never hide or lock out already-created products on existing shops
+  const productLimit = Math.max(draft.product_limit || PLAN_LIMITS[effectivePlan], draft.items.length);
   const visibleItems = draft.items.slice(0, productLimit);
   const usedCount = visibleItems.length;
 
@@ -468,17 +471,23 @@ export function AdminPanel({
   }
 
   const canAddMore = usedCount < productLimit;
-  const nextTierLabel = effectivePlan === 'Free' ? 'Premium' : effectivePlan === 'Premium' ? 'Gold' : null;
-  const nextTierLimit = nextTierLabel ? PLAN_LIMITS[nextTierLabel] : null;
+  const nextTier: PlanTier | null =
+    effectivePlan === 'Free' ? 'Premium' : effectivePlan === 'Premium' ? 'Gold' : null;
+  const nextTierLabel = nextTier ? PLAN_LABELS[nextTier] : null;
+  const nextTierLimit = nextTier ? PLAN_LIMITS[nextTier] : null;
+  const nextTierPrice = nextTier ? PLAN_PRICES[nextTier] : null;
   const usageLabel = nextTierLabel
-    ? `${usedCount} / ${productLimit} used - Upgrade to ${nextTierLabel} for ${nextTierLimit}`
-    : `${usedCount} / ${productLimit} used`;
-  const upgradeUrl = nextTierLabel
-    ? buildWhatsAppUrl(
-        draft.whatsapp_number,
-        `Hello! I want to upgrade ${draft.shop_name} from ${effectivePlan} (${productLimit} products) to ${nextTierLabel} (${nextTierLimit} products).`
-      )
-    : '';
+    ? `${usedCount} / ${productLimit} used · Upgrade to ${nextTierLabel} (${nextTierLimit} products, ${nextTierPrice})`
+    : `${usedCount} / ${productLimit} used · ${PLAN_LABELS[effectivePlan]}`;
+  const upgradeUrl =
+    nextTierLabel && SUPPORT_WHATSAPP
+      ? buildWhatsAppUrl(
+          SUPPORT_WHATSAPP,
+          `Hello Hornbill AI Studio! I want to upgrade ${draft.shop_name}${
+            shopSlug ? ` (/shop/${shopSlug})` : ''
+          } from ${PLAN_LABELS[effectivePlan]} (${productLimit} products) to ${nextTierLabel} (${nextTierLimit} products).`
+        )
+      : '';
 
   const adminTabs: { id: AdminTab; label: string; icon: typeof Settings }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
@@ -1444,20 +1453,26 @@ export function AdminPanel({
               </button>
             </div>
 
-            {/* Plan usage banner & Upgrade CTA */}
+            {/* Plan usage banner & Upgrade CTA (uses platform SUPPORT_WHATSAPP only) */}
             <div className="mb-3 rounded-2xl bg-[#EFE9DF] p-3 border border-[#DDD5C7] space-y-2">
               <p className="text-sm font-bold text-[#1C1917]">{usageLabel}</p>
-              {nextTierLabel && (
-                <a
-                  href={upgradeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#15803D] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#166534]"
-                >
-                  <MessageCircle className="h-4 w-4 shrink-0" />
-                  <span>Upgrade to {nextTierLabel} on WhatsApp</span>
-                </a>
-              )}
+              {nextTierLabel &&
+                (upgradeUrl ? (
+                  <a
+                    href={upgradeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#15803D] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#166534]"
+                  >
+                    <MessageCircle className="h-4 w-4 shrink-0" />
+                    <span>Upgrade to {nextTierLabel} on WhatsApp</span>
+                  </a>
+                ) : (
+                  <p className="rounded-xl bg-white px-3 py-2 text-xs font-semibold text-[#57534E] border border-[#DDD5C7]">
+                    To upgrade to {nextTierLabel}, contact Hornbill AI Studio support (configure{' '}
+                    <code className="font-mono">VITE_SUPPORT_WHATSAPP</code>).
+                  </p>
+                ))}
             </div>
 
             <div className="space-y-3">
