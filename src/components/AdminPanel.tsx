@@ -11,6 +11,7 @@ import {
   MapPin,
   MessageCircle,
   Plus,
+  QrCode,
   RotateCcw,
   Save,
   Settings,
@@ -50,6 +51,7 @@ import { AdminOrdersTab } from './AdminOrdersTab';
 import { AdminDashboardTab } from './AdminDashboardTab';
 import { AdminCustomersTab } from './AdminCustomersTab';
 import { AdminProfileTab } from './AdminProfileTab';
+import { AdminOrderKitTab } from './AdminOrderKitTab';
 import { ShareShopButtons } from './ShareShopButtons';
 import { InstallAppButton } from './InstallAppButton';
 
@@ -77,6 +79,7 @@ type AdminTab =
   | 'customers'
   | 'profile'
   | 'status'
+  | 'order-kit'
   | 'tracker';
 
 export function AdminPanel({
@@ -484,6 +487,7 @@ export function AdminPanel({
     { id: 'profile', label: 'My Profile', icon: User },
     { id: 'manage', label: 'Shop', icon: Settings },
     { id: 'status', label: 'Status', icon: Sparkles },
+    { id: 'order-kit', label: 'Order Kit', icon: QrCode },
     { id: 'tracker', label: 'Tracker', icon: ClipboardList },
   ];
 
@@ -1831,6 +1835,10 @@ export function AdminPanel({
 
       {adminTab === 'status' && (
         <StatusCard config={config} shopId={shopId} shopSlug={shopSlug || ''} />
+      )}
+
+      {adminTab === 'order-kit' && (
+        <AdminOrderKitTab config={draft} shopSlug={shopSlug || ''} />
       )}
 
       {adminTab === 'tracker' && (
