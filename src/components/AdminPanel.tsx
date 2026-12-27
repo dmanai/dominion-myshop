@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import {
   BarChart3,
   Check,
@@ -53,7 +53,9 @@ import { AdminOrdersTab } from './AdminOrdersTab';
 import { AdminDashboardTab } from './AdminDashboardTab';
 import { AdminCustomersTab } from './AdminCustomersTab';
 import { AdminProfileTab } from './AdminProfileTab';
-import { AdminOrderKitTab } from './AdminOrderKitTab';
+const AdminOrderKitTab = lazy(() =>
+  import('./AdminOrderKitTab').then((m) => ({ default: m.AdminOrderKitTab }))
+);
 import { ShareShopButtons } from './ShareShopButtons';
 import { InstallAppButton } from './InstallAppButton';
 
@@ -1853,7 +1855,15 @@ export function AdminPanel({
       )}
 
       {adminTab === 'order-kit' && (
-        <AdminOrderKitTab config={draft} shopSlug={shopSlug || ''} />
+        <Suspense
+          fallback={
+            <div className="rounded-3xl bg-white p-6 text-center shadow-sm border border-[#E6DFD3]">
+              <p className="text-sm font-bold text-[#57534E]">Loading Order Kit generator…</p>
+            </div>
+          }
+        >
+          <AdminOrderKitTab config={draft} shopSlug={shopSlug || ''} />
+        </Suspense>
       )}
 
       {adminTab === 'tracker' && (

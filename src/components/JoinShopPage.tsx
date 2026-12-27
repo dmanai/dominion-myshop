@@ -15,7 +15,7 @@ import {
   createShopInSupabase,
   submitInviteRequest,
 } from '../lib/shopService';
-import { ShopType } from '../types';
+import { PLAN_LABELS, PLAN_LIMITS, PlanTier, ShopType } from '../types';
 import { ADMIN_WHATSAPP } from '../config/shopConfig';
 import { processImageUpload } from '../utils/imageRule';
 import { buildWhatsAppUrl } from '../utils/whatsapp';
@@ -78,6 +78,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
   const [slugError, setSlugError] = useState('');
   const [village, setVillage] = useState('');
   const [shopType, setShopType] = useState<ShopType>('General');
+  const [selectedPlan, setSelectedPlan] = useState<PlanTier>('Free');
   const [fssaiNumber, setFssaiNumber] = useState('');
   const [fssaiChecks, setFssaiChecks] = useState({
     cleanKitchen: false,
@@ -802,9 +803,53 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
               </div>
             </div>
 
-            <div className="rounded-2xl bg-[#EFE9DF] px-4 py-3 border border-[#DDD5C7]">
-              <p className="text-xs font-semibold text-[#57534E]">Selected Plan</p>
-              <p className="text-sm font-extrabold text-[#1C1917]">Free (4 products)</p>
+            <div className="space-y-2 rounded-2xl bg-[#FAF7F2] p-3.5 border border-[#E6DFD3]">
+              <p className="text-sm font-semibold text-[#1F2937]">Choose Plan</p>
+              <div className="grid grid-cols-1 gap-2">
+                {(['Free', 'Premium', 'Gold'] as PlanTier[]).map((tier) => {
+                  const active = selectedPlan === tier;
+                  const limit = PLAN_LIMITS[tier];
+                  const label = PLAN_LABELS[tier];
+                  const desc =
+                    tier === 'Free'
+                      ? `${limit} products · ₹0`
+                      : tier === 'Premium'
+                      ? `${limit} products · ₹499 one-time + Order Kit`
+                      : `${limit} products · ₹999 one-time + Order Kit`;
+                  return (
+                    <button
+                      key={tier}
+                      type="button"
+                      onClick={() => setSelectedPlan(tier)}
+                      aria-pressed={active}
+                      className={`flex min-h-[52px] items-center justify-between rounded-xl border px-3.5 py-2 text-left transition ${
+                        active
+                          ? 'border-[#15803D] bg-[#ECFDF5] ring-2 ring-[#15803D]/20'
+                          : 'border-[#DDD5C7] bg-white hover:bg-[#EFE9DF]/60'
+                      }`}
+                    >
+                      <span>
+                        <span className="block text-sm font-extrabold text-[#1F2937]">{label}</span>
+                        <span className="block text-xs font-medium text-[#57534E]">{desc}</span>
+                      </span>
+                      <span
+                        className={`h-4 w-4 shrink-0 rounded-full border-2 ${
+                          active
+                            ? 'border-[#15803D] bg-[#15803D]'
+                            : 'border-[#DDD5C7] bg-white'
+                        }`}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+              {selectedPlan !== 'Free' && (
+                <p className="text-[11px] font-medium text-[#57534E]">
+                  Your shop starts on Free while Hornbill AI Studio confirms your one-time{' '}
+                  {selectedPlan === 'Premium' ? 'Starter Kit (₹499)' : 'Complete Kit (₹999)'}{' '}
+                  upgrade on WhatsApp.
+                </p>
+              )}
             </div>
 
             <label className="flex items-start gap-2.5 rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3] text-xs font-semibold text-[#1F2937]">
@@ -841,7 +886,13 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
               disabled={submitting || slugStatus === 'taken'}
               className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <span>{submitting ? 'Creating Shop...' : 'Create My Free Shop'}</span>
+              <span>
+                {submitting
+                  ? 'Creating Shop...'
+                  : selectedPlan === 'Free'
+                  ? 'Create My Free Shop'
+                  : `Create Shop (${PLAN_LABELS[selectedPlan]})`}
+              </span>
               <ArrowRight className="h-5 w-5" />
             </button>
           </form>

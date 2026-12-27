@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { MessageCircle, PackageSearch, Store } from 'lucide-react';
 import { CONFIG } from './config/shopConfig';
 import {
@@ -9,12 +9,16 @@ import {
 } from './types';
 import { TrustHeader } from './components/TrustHeader';
 import { MiniCatalog } from './components/MiniCatalog';
-import { AdminPanel } from './components/AdminPanel';
 import { JoinShopPage } from './components/JoinShopPage';
 import { TrackOrderPage } from './components/TrackOrderPage';
 import { TermsPage } from './components/TermsPage';
+
+const AdminPanel = lazy(() =>
+  import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel }))
+);
 import { getShopBySlug, saveShopToSupabase } from './lib/shopService';
 import { buildWhatsAppUrl } from './utils/whatsapp';
+import { isDemoShopSlug } from './utils/demoShop';
 import {
   evaluateShopAvailability,
   formatReopenCountdown,
@@ -27,12 +31,15 @@ import { ShopFaq } from './components/ShopFaq';
 const TRACKER_STORAGE_KEY = 'wa_first_nagaland_tracker_v1';
 
 interface ParsedRoute {
-  mode: 'home' | 'shop' | 'admin' | 'join' | 'track' | 'terms';
+  mode: 'home' | 'shop' | 'admin' | 'join' | 'track' | 'terms' | 'not_found';
   slug: string;
 }
 
 function parseRoute(pathname: string): ParsedRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/') {
+    return { mode: 'home', slug: '' };
+  }
   if (clean === '/join') {
     return { mode: 'join', slug: '' };
   }
@@ -42,9 +49,6 @@ function parseRoute(pathname: string): ParsedRoute {
   if (clean === '/terms') {
     return { mode: 'terms', slug: '' };
   }
-  if (clean === '/config' || clean === '/settings') {
-    return { mode: 'home', slug: '' };
-  }
   const shopAdminMatch = clean.match(/^\/shop\/([^/]+)\/admin$/i);
   if (shopAdminMatch) {
     return { mode: 'admin', slug: decodeURIComponent(shopAdminMatch[1]).toLowerCase() };
@@ -53,7 +57,7 @@ function parseRoute(pathname: string): ParsedRoute {
   if (shopMatch) {
     return { mode: 'shop', slug: decodeURIComponent(shopMatch[1]).toLowerCase() };
   }
-  return { mode: 'home', slug: '' };
+  return { mode: 'not_found', slug: '' };
 }
 
 function loadStoredTracker(): TrackerEntry[] {
@@ -151,7 +155,11 @@ export function App() {
 
   useEffect(() => {
     const allowIndexing = import.meta.env.VITE_ALLOW_INDEXING === 'true';
-    const isPrivateRoute = route.mode === 'track' || route.mode === 'admin' || Boolean(notFoundSlug);
+    const isPrivateRoute =
+      route.mode === 'track' ||
+      route.mode === 'admin' ||
+      route.mode === 'not_found' ||
+      Boolean(notFoundSlug);
     const robotsContent =
       allowIndexing && !isPrivateRoute ? 'index, follow' : 'noindex, nofollow';
 
@@ -163,7 +171,9 @@ export function App() {
     }
     robotsMeta.content = robotsContent;
 
-    if (route.mode === 'terms') {
+    if (route.mode === 'not_found') {
+      document.title = 'Page Not Found — MyShop';
+    } else if (route.mode === 'terms') {
       document.title = 'Terms & Guidelines — MyShop';
     } else if (route.mode === 'join') {
       document.title = 'Create Your Shop in 1 Minute — MyShop';
@@ -445,6 +455,57 @@ export function App() {
     );
   }
 
+  // Real 404 Not Found view for unknown routes
+  if (route.mode === 'not_found') {
+    return (
+      <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] flex flex-col px-4 py-8 overflow-x-hidden">
+        <BrandBar onHomeClick={() => navigateTo('/')} />
+        <main className="mx-auto my-auto w-full max-w-[440px] space-y-4">
+          <section className="rounded-3xl bg-white p-6 text-center shadow-sm border border-[#E6DFD3] space-y-4">
+            <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EFE9DF] text-[#1C1917] border border-[#DDD5C7] text-lg font-extrabold">
+              404
+            </div>
+            <div className="space-y-1.5">
+              <h1 className="text-2xl font-extrabold text-[#1F2937]">Page Not Found</h1>
+              <p className="text-sm text-[#57534E] leading-relaxed">
+                This link doesn&apos;t exist on MyShop. Head back home or explore our live demo
+                shop.
+              </p>
+            </div>
+            <div className="space-y-2.5">
+              <a
+                href="/"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('/');
+                }}
+                className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
+              >
+                Back to Home
+              </a>
+              <a
+                href="/shop/beads"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('/shop/beads');
+                }}
+                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#EFE9DF] px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
+              >
+                <Store className="h-4 w-4 text-[#15803D]" />
+                <span>View Live Demo Shop</span>
+              </a>
+            </div>
+          </section>
+          <SiteFooter
+            onJoinClick={() => navigateTo('/join')}
+            onTermsClick={() => navigateTo('/terms')}
+            onProfileClick={() => navigateTo('/join')}
+          />
+        </main>
+      </div>
+    );
+  }
+
   if (route.mode === 'terms') {
     return (
       <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] pb-10 overflow-x-hidden">
@@ -535,27 +596,37 @@ export function App() {
     );
   }
 
-  // Hidden /shop/:slug/admin route
+  // Hidden /shop/:slug/admin route (code-split via React.lazy)
   if (route.mode === 'admin') {
     return (
       <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] pb-10 overflow-x-hidden">
         <BrandBar onHomeClick={() => navigateTo('/')} />
-        <AdminPanel
-          config={config}
-          shopId={shopId}
-          passwordHash={passwordHash}
-          shopSlug={route.slug}
-          dataSource="supabase"
-          slipData={slipData}
-          trackerEntries={trackerEntries}
-          onSlipChange={setSlipData}
-          onAddTrackerEntry={handleAddTrackerEntry}
-          onUpdateTrackerStatus={handleUpdateTrackerStatus}
-          onDeleteTrackerEntry={handleDeleteTrackerEntry}
-          onSave={handleSaveConfig}
-          onReset={handleResetConfig}
-          onGoToStorefront={() => navigateTo(shopPath)}
-        />
+        <Suspense
+          fallback={
+            <div className="mx-auto mt-10 max-w-[440px] px-4">
+              <div className="rounded-3xl bg-white p-6 text-center shadow-sm border border-[#E6DFD3]">
+                <p className="text-sm font-bold text-[#57534E]">Loading Admin Panel…</p>
+              </div>
+            </div>
+          }
+        >
+          <AdminPanel
+            config={config}
+            shopId={shopId}
+            passwordHash={passwordHash}
+            shopSlug={route.slug}
+            dataSource="supabase"
+            slipData={slipData}
+            trackerEntries={trackerEntries}
+            onSlipChange={setSlipData}
+            onAddTrackerEntry={handleAddTrackerEntry}
+            onUpdateTrackerStatus={handleUpdateTrackerStatus}
+            onDeleteTrackerEntry={handleDeleteTrackerEntry}
+            onSave={handleSaveConfig}
+            onReset={handleResetConfig}
+            onGoToStorefront={() => navigateTo(shopPath)}
+          />
+        </Suspense>
       </div>
     );
   }
@@ -687,15 +758,22 @@ export function App() {
             <p className="text-sm font-bold text-[#1F2937]">
               Ready to order or have a question?
             </p>
-            <a
-              href={footerChatUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
-            >
-              <MessageCircle className="h-5 w-5 shrink-0" />
-              <span>Chat on WhatsApp</span>
-            </a>
+            {isDemoShopSlug(route.slug) ? (
+              <p className="rounded-2xl bg-[#FEF3C7] px-3.5 py-2.5 text-xs font-bold text-[#92400E] border border-[#FDE68A]">
+                Demo Mode: Tap &ldquo;Try Demo Order&rdquo; on any item above to preview the
+                WhatsApp order message without messaging a real seller.
+              </p>
+            ) : (
+              <a
+                href={footerChatUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
+              >
+                <MessageCircle className="h-5 w-5 shrink-0" />
+                <span>Chat on WhatsApp</span>
+              </a>
+            )}
 
             <a
               href="/track"

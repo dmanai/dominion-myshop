@@ -1,10 +1,9 @@
 const PRIMARY_DOMAIN = 'myshop.hornbillaistudio.in';
-const FALLBACK_ORIGIN = 'https://dominionwafirst.vercel.app';
+const FALLBACK_ORIGIN = 'https://myshop.hornbillaistudio.in';
 
 /**
  * Builds the canonical shareable Shop URL using a single domain:
- * - On myshop.hornbillaistudio.in -> https://myshop.hornbillaistudio.in/shop/{slug}
- * - Otherwise -> https://dominionwafirst.vercel.app/shop/{slug}
+ * - Always returns https://myshop.hornbillaistudio.in/shop/{slug}
  */
 export function buildDynamicShopUrl(shopSlug: string): string {
   const cleanSlug = shopSlug.trim().toLowerCase();

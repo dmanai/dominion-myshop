@@ -411,7 +411,16 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: Min
                   )}
 
                   <div className="mt-auto pt-2.5 flex gap-1.5">
-                    {!availability.canOrder ? (
+                    {isDemo ? (
+                      <button
+                        type="button"
+                        onClick={() => openOrderForm(item)}
+                        className="inline-flex min-w-0 flex-1 min-h-[48px] items-center justify-center gap-1 rounded-xl bg-[#15803D] px-2 py-2 text-xs font-bold leading-tight text-white text-center transition hover:bg-[#166534] active:scale-[0.98]"
+                      >
+                        <MessageCircle className="h-4 w-4 shrink-0" />
+                        <span>Try Demo Order</span>
+                      </button>
+                    ) : !availability.canOrder ? (
                       <a
                         href={buildWhatsAppUrl(
                           config.whatsapp_number,

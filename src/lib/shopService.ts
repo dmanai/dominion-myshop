@@ -208,8 +208,13 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
       shop_name: asString(shopRow.name) || asString(shopRow.shop_name) || cleanSlug,
       town: asString(shopRow.location) || asString(shopRow.town),
       whatsapp_number: asString(shopRow.whatsapp) || asString(shopRow.whatsapp_number),
-      // Strictly read shop_photo ONLY — never fall back to slug or shop URL
-      shop_photo: asString(shopRow.shop_photo),
+      // Guard shop_photo against invalid non-HTTP strings (e.g. a phone number saved accidentally)
+      shop_photo: (() => {
+        const raw = asString(shopRow.shop_photo).trim();
+        return /^https?:\/\//i.test(raw) || /^data:image\//i.test(raw) || raw.startsWith('/')
+          ? raw
+          : '';
+      })(),
       delivery_note: asString(shopRow.delivery_note),
       payment_note: asString(shopRow.payment_note),
       footer_link: asString(shopRow.footer_link) || `${cleanSlug}.shop`,

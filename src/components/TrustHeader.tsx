@@ -1,7 +1,9 @@
-import { Lock, MapPin, MessageCircle, ShieldCheck, Truck, Wallet } from 'lucide-react';
+import { useState } from 'react';
+import { Lock, MapPin, MessageCircle, ShieldCheck, Truck, Wallet, X } from 'lucide-react';
 import { ShopConfig } from '../types';
 import { buildWhatsAppUrl } from '../utils/whatsapp';
 import { evaluateShopAvailability } from '../utils/shopTiming';
+import { isDemoShopSlug } from '../utils/demoShop';
 import { SafeImage } from './SafeImage';
 import { ShareShopButtons } from './ShareShopButtons';
 
@@ -13,11 +15,12 @@ interface TrustHeaderProps {
 }
 
 export function TrustHeader({ config, shopSlug, onAdminClick, now }: TrustHeaderProps) {
+  const [demoChatOpen, setDemoChatOpen] = useState(false);
+  const isDemo = isDemoShopSlug(shopSlug);
   const availability = evaluateShopAvailability(config, now);
-  const chatUrl = buildWhatsAppUrl(
-    config.whatsapp_number,
-    `Hello ${config.shop_name}! I have a question about your shop.`
-  );
+  const chatMsg = `Hello ${config.shop_name}! I have a question about your shop.`;
+  const chatUrl = buildWhatsAppUrl(config.whatsapp_number, chatMsg);
+  const adminHref = shopSlug ? `/shop/${shopSlug}/admin` : '/join';
 
   return (
     <header className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3]">
@@ -44,13 +47,13 @@ export function TrustHeader({ config, shopSlug, onAdminClick, now }: TrustHeader
 
             {onAdminClick && (
               <a
-                href="/admin"
+                href={adminHref}
                 onClick={(e) => {
                   e.preventDefault();
                   onAdminClick();
                 }}
                 aria-label="Admin login"
-                className="no-print -mt-1.5 -mr-1.5 inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-[#78716C] transition hover:bg-[#EFE9DF] hover:text-[#1C1917]"
+                className="no-print -mt-1.5 -mr-1.5 inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-[#57534E] transition hover:bg-[#EFE9DF] hover:text-[#1C1917]"
               >
                 <Lock className="h-3.5 w-3.5 shrink-0" />
                 <span>Admin</span>
@@ -140,19 +143,68 @@ export function TrustHeader({ config, shopSlug, onAdminClick, now }: TrustHeader
       </div>
 
       <div className="mt-4 space-y-2">
-        {availability.state !== 'LOCKED' && (
-          <a
-            href={chatUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-5 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534] active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#15803D]"
-          >
-            <MessageCircle className="h-5 w-5 shrink-0" />
-            <span>Chat on WhatsApp</span>
-          </a>
-        )}
+        {availability.state !== 'LOCKED' &&
+          (isDemo ? (
+            <button
+              type="button"
+              onClick={() => setDemoChatOpen(true)}
+              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-5 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534] active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#15803D]"
+            >
+              <MessageCircle className="h-5 w-5 shrink-0" />
+              <span>Chat on WhatsApp (Demo)</span>
+            </button>
+          ) : (
+            <a
+              href={chatUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-5 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534] active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#15803D]"
+            >
+              <MessageCircle className="h-5 w-5 shrink-0" />
+              <span>Chat on WhatsApp</span>
+            </a>
+          ))}
         <ShareShopButtons shopName={config.shop_name} shopSlug={shopSlug} />
       </div>
+
+      {demoChatOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
+          onClick={() => setDemoChatOpen(false)}
+        >
+          <div
+            className="w-full max-w-[400px] rounded-3xl bg-white p-5 shadow-xl border border-[#E6DFD3] space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <h2 className="text-base font-extrabold text-[#1F2937]">Demo WhatsApp Preview</h2>
+              <button
+                type="button"
+                onClick={() => setDemoChatOpen(false)}
+                aria-label="Close demo preview"
+                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl bg-[#EFE9DF] text-[#1C1917]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-[#57534E]">
+              In a real shop, this button opens WhatsApp directly to the seller with this message:
+            </p>
+            <pre className="whitespace-pre-wrap rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3] font-sans text-xs text-[#1F2937]">
+              {chatMsg}
+            </pre>
+            <button
+              type="button"
+              onClick={() => setDemoChatOpen(false)}
+              className="inline-flex w-full min-h-[44px] items-center justify-center rounded-xl bg-[#15803D] text-sm font-bold text-white"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

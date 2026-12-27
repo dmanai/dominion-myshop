@@ -13,6 +13,10 @@ function escapeHtml(raw) {
     .replace(/'/g, '&#39;');
 }
 
+function isValidHttpsUrl(raw) {
+  return typeof raw === 'string' && /^https:\/\//i.test(raw.trim());
+}
+
 function loadTemplate() {
   const candidates = [
     path.join(process.cwd(), 'dist', 'index.html'),
@@ -30,7 +34,7 @@ function loadTemplate() {
   return null;
 }
 
-async function fetchPublicShop(slug) {
+async function fetchPublicShop(slug, includeFirstProductImage = false) {
   const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
   const supabaseKey =
     process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
@@ -44,27 +48,50 @@ async function fetchPublicShop(slug) {
 
   const encodedSlug = encodeURIComponent(slug.toLowerCase());
   const viewUrl = `${supabaseUrl}/rest/v1/public_shops?select=*&slug=eq.${encodedSlug}&limit=1`;
+  let shop = null;
+
   try {
     const res = await fetch(viewUrl, { headers });
     if (res.ok) {
       const rows = await res.json();
       if (Array.isArray(rows) && rows.length > 0) {
-        return { status: 'found', shop: rows[0] };
+        shop = rows[0];
       }
     }
 
-    // Fallback to explicit safe columns on shops table
-    const tableUrl = `${supabaseUrl}/rest/v1/shops?select=id,slug,name,location,village,shop_photo,status_text,delivery_note,is_active&slug=eq.${encodedSlug}&limit=1`;
-    const res2 = await fetch(tableUrl, { headers });
-    if (res2.ok) {
-      const rows2 = await res2.json();
-      if (Array.isArray(rows2) && rows2.length > 0) {
-        return { status: 'found', shop: rows2[0] };
+    if (!shop) {
+      const tableUrl = `${supabaseUrl}/rest/v1/shops?select=id,slug,name,location,village,shop_photo,status_text,delivery_note,is_active&slug=eq.${encodedSlug}&limit=1`;
+      const res2 = await fetch(tableUrl, { headers });
+      if (res2.ok) {
+        const rows2 = await res2.json();
+        if (Array.isArray(rows2) && rows2.length > 0) {
+          shop = rows2[0];
+        } else {
+          return { status: 'not_found' };
+        }
+      } else {
+        return { status: 'skip' };
       }
-      return { status: 'not_found' };
     }
+
+    let firstProductPhoto = '';
+    if (includeFirstProductImage && shop && shop.id && !isValidHttpsUrl(shop.shop_photo)) {
+      const prodUrl = `${supabaseUrl}/rest/v1/products?select=photo&shop_id=eq.${encodeURIComponent(
+        shop.id
+      )}&order=sort_order.asc&limit=5`;
+      const prodRes = await fetch(prodUrl, { headers });
+      if (prodRes.ok) {
+        const prodRows = await prodRes.json();
+        if (Array.isArray(prodRows)) {
+          const hit = prodRows.find((p) => isValidHttpsUrl(p && p.photo));
+          if (hit) firstProductPhoto = hit.photo.trim();
+        }
+      }
+    }
+
+    return { status: 'found', shop, firstProductPhoto };
   } catch {
-    // Graceful fallback if Supabase is unreachable from edge/serverless
+    // Graceful fallback if Supabase is unreachable
   }
   return { status: 'skip' };
 }
@@ -72,10 +99,8 @@ async function fetchPublicShop(slug) {
 function injectMeta(html, meta) {
   let out = html;
 
-  // Replace <title>
   out = out.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(meta.title)}</title>`);
 
-  // Strip any existing canonical, robots, description, og:*, twitter:*, json-ld tags we manage
   out = out.replace(/<link\s+rel="canonical"[^>]*>\s*/gi, '');
   out = out.replace(/<meta\s+name="robots"[^>]*>\s*/gi, '');
   out = out.replace(/<meta\s+name="description"[^>]*>\s*/gi, '');
@@ -126,7 +151,7 @@ export default async function handler(req, res) {
     title: 'MyShop — Hornbill AI Studio · Nagaland',
     description:
       'Simple, trusted WhatsApp-first mini shops for Nagaland small businesses. Browse freely and order directly on WhatsApp — zero app download, zero commission.',
-    canonical: `${SITE_ORIGIN}${cleanPath === '/' ? '/' : cleanPath}`,
+    canonical: cleanPath === '/' ? `${SITE_ORIGIN}/` : `${SITE_ORIGIN}${cleanPath}`,
     image: DEFAULT_OG_IMAGE,
     robots: defaultRobots,
     ogType: 'website',
@@ -134,13 +159,13 @@ export default async function handler(req, res) {
       '@context': 'https://schema.org',
       '@type': 'WebSite',
       name: 'MyShop — Hornbill AI Studio',
-      url: SITE_ORIGIN,
+      url: `${SITE_ORIGIN}/`,
       description: 'WhatsApp-first mini shops for Nagaland small businesses.',
     },
   };
 
   if (cleanPath === '/') {
-    // Homepage metadata already set
+    meta.canonical = `${SITE_ORIGIN}/`;
   } else if (cleanPath === '/join') {
     meta.title = 'Create Your Shop in 1 Minute — MyShop';
     meta.description = 'Open a simple WhatsApp-first mini shop for your Nagaland business.';
@@ -157,14 +182,23 @@ export default async function handler(req, res) {
 
     if (adminMatch) {
       const slug = decodeURIComponent(adminMatch[1]).toLowerCase();
-      meta.title = `Admin — ${slug} | MyShop`;
-      meta.description = 'Seller admin panel for MyShop.';
       meta.canonical = `${SITE_ORIGIN}/shop/${slug}/admin`;
       meta.robots = 'noindex, nofollow';
+      meta.jsonLd = null;
+
+      const lookup = await fetchPublicShop(slug, false);
+      if (lookup.status === 'not_found') {
+        statusCode = 404;
+        meta.title = 'Shop Not Available — MyShop';
+        meta.description = 'This shop link is not active right now.';
+      } else {
+        meta.title = `Admin — ${slug} | MyShop`;
+        meta.description = 'Seller admin panel for MyShop.';
+      }
     } else if (shopMatch) {
       const slug = decodeURIComponent(shopMatch[1]).toLowerCase();
       meta.canonical = `${SITE_ORIGIN}/shop/${slug}`;
-      const lookup = await fetchPublicShop(slug);
+      const lookup = await fetchPublicShop(slug, true);
 
       if (lookup.status === 'not_found') {
         statusCode = 404;
@@ -180,10 +214,11 @@ export default async function handler(req, res) {
           shop.status_text ||
           shop.delivery_note ||
           `Order directly on WhatsApp from ${shopName} in ${town}.`;
-        const coverImage =
-          typeof shop.shop_photo === 'string' && shop.shop_photo.startsWith('http')
-            ? shop.shop_photo
-            : DEFAULT_OG_IMAGE;
+        const coverImage = isValidHttpsUrl(shop.shop_photo)
+          ? shop.shop_photo.trim()
+          : isValidHttpsUrl(lookup.firstProductPhoto)
+          ? lookup.firstProductPhoto
+          : DEFAULT_OG_IMAGE;
 
         meta.title = `${shopName} — ${town} | MyShop`;
         meta.description = tagline;
@@ -204,12 +239,10 @@ export default async function handler(req, res) {
           },
         };
       } else {
-        // Supabase env unset or temporarily unreachable; serve generic shop shell
         meta.title = `${slug} — MyShop`;
         meta.description = `Order directly on WhatsApp from ${slug} on MyShop.`;
       }
     } else {
-      // Unknown route -> real HTTP 404
       statusCode = 404;
       meta.title = 'Page Not Found — MyShop';
       meta.description = 'This page does not exist on MyShop.';

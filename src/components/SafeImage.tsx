@@ -15,9 +15,19 @@ function getInitials(label: string): string {
   return `${words[0][0]}${words[1][0]}`.toUpperCase();
 }
 
+export function isValidImageSrc(raw?: string | null): boolean {
+  const trimmed = raw?.trim() || '';
+  if (!trimmed) return false;
+  return (
+    /^https?:\/\//i.test(trimmed) ||
+    /^data:image\//i.test(trimmed) ||
+    trimmed.startsWith('/')
+  );
+}
+
 /**
- * Renders an <img> with automatic green initials fallback on missing src OR load error.
- * Never shows a broken image icon or blank white box.
+ * Renders an <img> with automatic green initials fallback on missing src,
+ * invalid non-HTTP strings (e.g. a phone number saved in shop_photo), OR load error.
  */
 export function SafeImage({
   src,
@@ -33,8 +43,9 @@ export function SafeImage({
   }, [src]);
 
   const trimmed = src?.trim() || '';
+  const valid = isValidImageSrc(trimmed);
 
-  if (!trimmed || failed) {
+  if (!valid || failed) {
     return (
       <div
         role="img"
