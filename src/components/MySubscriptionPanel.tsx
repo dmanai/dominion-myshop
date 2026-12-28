@@ -11,6 +11,7 @@ import {
   Mail,
   QrCode,
   ShieldCheck,
+  Sparkles,
   X,
 } from 'lucide-react';
 import {
@@ -19,6 +20,7 @@ import {
   getPlatformBillingSettings,
   getShopSubscriptionAdmin,
   submitShopPaymentClaim,
+  submitSkyHeroPinClaim,
 } from '../lib/shopService';
 import { PLAN_LABELS, PlanTier } from '../types';
 
@@ -79,6 +81,36 @@ const TIER_SPECS: TierSpec[] = [
       'Personalized Shop DP',
       'Gold Badge + Verified by Tribal Harvest',
     ],
+  },
+];
+
+interface HeroPinPackage {
+  days: number;
+  amount: number;
+  title: string;
+  subtitle: string;
+  popular?: boolean;
+}
+
+const HERO_PIN_PACKAGES: HeroPinPackage[] = [
+  {
+    days: 3,
+    amount: 49,
+    title: '3 Days — ₹49',
+    subtitle: 'Weekend / Fresh Batch Boost',
+  },
+  {
+    days: 15,
+    amount: 199,
+    title: '15 Days — ₹199',
+    subtitle: 'Fortnight Promo',
+    popular: true,
+  },
+  {
+    days: 30,
+    amount: 299,
+    title: '30 Days — ₹299',
+    subtitle: 'Full-Month Flagship Billboard',
   },
 ];
 
@@ -163,6 +195,20 @@ export function MySubscriptionPanel({
     amount: number;
   } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Pin to SKY Hero spotlight state
+  const [heroModalOpen, setHeroModalOpen] = useState<boolean>(false);
+  const [selectedHeroPkg, setSelectedHeroPkg] = useState<HeroPinPackage>(HERO_PIN_PACKAGES[1]);
+  const [heroPaymentStep, setHeroPaymentStep] = useState<boolean>(false);
+  const [heroBankOpen, setHeroBankOpen] = useState<boolean>(false);
+  const [heroUtr, setHeroUtr] = useState<string>('');
+  const [heroSubmitting, setHeroSubmitting] = useState<boolean>(false);
+  const [heroError, setHeroError] = useState<string>('');
+  const [heroSubmitted, setHeroSubmitted] = useState<{
+    utr: string;
+    days: number;
+    amount: number;
+  } | null>(null);
 
   const loadSubscription = useCallback(async () => {
     if (!shopId || !adminPassword) return;
@@ -256,7 +302,69 @@ export function MySubscriptionPanel({
     setNote('');
   };
 
+  const openHeroModal = async () => {
+    setHeroPaymentStep(false);
+    setHeroError('');
+    setHeroSubmitted(null);
+    setHeroModalOpen(true);
+    if (!billing) {
+      const settings = await getPlatformBillingSettings();
+      setBilling(settings);
+    }
+  };
+
+  const handleSubmitHeroClaim = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shopId) return;
+    setHeroError('');
+    if (heroUtr.trim().length < 6) {
+      setHeroError('Please enter your valid UPI UTR / Transaction Reference number.');
+      return;
+    }
+    setHeroSubmitting(true);
+    const res = await submitSkyHeroPinClaim({
+      shopId,
+      adminPassword,
+      days: selectedHeroPkg.days,
+      amount: selectedHeroPkg.amount,
+      utr: heroUtr,
+    });
+    setHeroSubmitting(false);
+    if (!res.ok) {
+      setHeroError(res.error);
+      return;
+    }
+    setSub((prev) => ({
+      ...prev,
+      pendingHeroPinUtr: res.utr,
+      pendingHeroPinDays: selectedHeroPkg.days,
+      pendingHeroPinAmount: selectedHeroPkg.amount,
+    }));
+    setHeroSubmitted({
+      utr: res.utr,
+      days: selectedHeroPkg.days,
+      amount: selectedHeroPkg.amount,
+    });
+    setHeroUtr('');
+  };
+
+  const isHeroPinnedLive = (() => {
+    if (!sub.pinToSkyHero || !sub.skyHeroPinnedUntil) return false;
+    const until = new Date(sub.skyHeroPinnedUntil).getTime();
+    if (!Number.isFinite(until)) return false;
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    return until >= todayStart.getTime();
+  })();
+
   const supportEmail = billing?.supportEmail || 'hornbillaistudio@gmail.com';
+  const heroMailtoHref = heroSubmitted
+    ? `mailto:${encodeURIComponent(supportEmail)}?subject=${encodeURIComponent(
+        `SKY Hero Pin Verification — ${shopName} (${shopSlug})`
+      )}&body=${encodeURIComponent(
+        `Hello Dominion HQ,\n\nI submitted a Hero Pin payment for verification:\n- Shop: ${shopName}\n- Slug: ${shopSlug}\n- Package: ${heroSubmitted.days} Days\n- Amount: ₹${heroSubmitted.amount}\n- UPI UTR / Ref: ${heroSubmitted.utr}\n\nThank you!`
+      )}`
+    : `mailto:${encodeURIComponent(supportEmail)}`;
   const mailtoHref = submittedClaim
     ? `mailto:${encodeURIComponent(supportEmail)}?subject=${encodeURIComponent(
         `Billing Verification — ${shopName} (${shopSlug})`
@@ -337,6 +445,306 @@ export function MySubscriptionPanel({
           <ChevronRight className="h-4 w-4 text-[#57534E]" />
         </button>
       </section>
+
+      {/* Paid "Pin Shop to DOMINION SKY Hero" Card */}
+      <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-3">
+        <div className="flex items-start gap-2.5">
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEF3C7] text-[#B45309] border border-[#FCD34D]">
+            <Sparkles className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="text-base font-extrabold text-[#1F2937]">
+              Pin Shop to DOMINION SKY Hero
+            </h3>
+            <p className="text-xs text-[#57534E]">
+              Feature your shop at the top of DOMINION SKY for more local buyers.
+            </p>
+          </div>
+        </div>
+
+        {isHeroPinnedLive && (
+          <div className="rounded-2xl bg-[#FEF3C7] px-3 py-2 border border-[#F59E0B] text-xs font-extrabold text-[#92400E] flex items-center gap-1.5">
+            <Award className="h-4 w-4 shrink-0 text-[#D97706]" />
+            <span>Live on SKY Hero until {formatIstDate(sub.skyHeroPinnedUntil)}</span>
+          </div>
+        )}
+
+        {sub.pendingHeroPinUtr && (
+          <div
+            role="status"
+            className="rounded-2xl bg-[#FFFBEB] px-3 py-2 border border-[#FDE68A] text-xs font-extrabold text-[#92400E]"
+          >
+            Hero Pin Payment Pending Verification · UTR: {sub.pendingHeroPinUtr}
+          </div>
+        )}
+
+        {!isHeroPinnedLive && (
+          <button
+            type="button"
+            onClick={() => void openHeroModal()}
+            className="flex w-full min-h-[48px] items-center justify-between rounded-2xl bg-[#FFFBEB] px-4 text-sm font-extrabold text-[#92400E] border-2 border-[#F59E0B] transition hover:bg-[#FEF3C7]"
+          >
+            <span>Pin to SKY Hero — from ₹49</span>
+            <ChevronRight className="h-4 w-4 text-[#B45309]" />
+          </button>
+        )}
+      </section>
+
+      {/* Pin to SKY Hero 3-Package Selector & Payment Modal */}
+      {heroModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="hero-pin-title"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-3"
+          onClick={() => setHeroModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-[440px] rounded-3xl bg-white p-5 shadow-2xl border border-[#E6DFD3] space-y-4 max-h-[92vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 id="hero-pin-title" className="text-lg font-extrabold text-[#1F2937]">
+                  {heroPaymentStep
+                    ? `Pay ₹${selectedHeroPkg.amount} · ${selectedHeroPkg.days} Days`
+                    : 'Pin to DOMINION SKY Hero'}
+                </h2>
+                <p className="text-xs text-[#57534E]">
+                  {heroPaymentStep
+                    ? 'Privacy-first UPI / Bank transfer verified by Dominion HQ.'
+                    : 'Pick a spotlight duration for your shop.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHeroModalOpen(false)}
+                aria-label="Close Hero Pin modal"
+                className="inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl bg-[#EFE9DF] text-[#1C1917]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {!heroPaymentStep ? (
+              <div className="space-y-2.5">
+                {HERO_PIN_PACKAGES.map((pkg) => {
+                  const active = selectedHeroPkg.days === pkg.days;
+                  return (
+                    <button
+                      key={pkg.days}
+                      type="button"
+                      onClick={() => {
+                        setSelectedHeroPkg(pkg);
+                        setHeroPaymentStep(true);
+                      }}
+                      className={`flex w-full min-h-[64px] items-center justify-between gap-3 rounded-2xl border-2 px-4 py-3 text-left transition ${
+                        active || pkg.popular
+                          ? 'border-[#F59E0B] bg-[#FFFBEB] hover:bg-[#FEF3C7]'
+                          : 'border-[#E6DFD3] bg-[#FAF7F2] hover:bg-[#EFE9DF]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-extrabold text-[#1F2937]">{pkg.title}</span>
+                          {pkg.popular && (
+                            <span className="rounded-full bg-[#B45309] px-2 py-0.5 text-[10px] font-extrabold text-white">
+                              Popular
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs font-medium text-[#57534E]">{pkg.subtitle}</p>
+                      </div>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-[#57534E]" />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : heroSubmitted ? (
+              <div className="space-y-3 text-center">
+                <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#15803D] border border-[#BBF7D0]">
+                  <CheckCircle2 className="h-8 w-8" />
+                </div>
+                <h3 className="text-base font-extrabold text-[#1F2937]">
+                  Hero Pin payment submitted!
+                </h3>
+                <p className="text-xs leading-relaxed text-[#57534E]">
+                  Hero Pin payment submitted! Dominion HQ will verify your UTR (
+                  <strong className="text-[#1F2937]">{heroSubmitted.utr}</strong>) and pin your shop
+                  to DOMINION SKY Hero. For any billing questions, email{' '}
+                  <strong className="text-[#1F2937]">{supportEmail}</strong>.
+                </p>
+
+                <a
+                  href={heroMailtoHref}
+                  className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-sm font-bold text-white"
+                >
+                  <Mail className="h-4 w-4 shrink-0" />
+                  <span>Email Billing Receipt ({supportEmail})</span>
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => setHeroModalOpen(false)}
+                  className="inline-flex w-full min-h-[44px] items-center justify-center rounded-2xl bg-[#EFE9DF] text-xs font-bold text-[#1C1917] border border-[#DDD5C7]"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={(e) => void handleSubmitHeroClaim(e)} className="space-y-3">
+                <div className="flex items-center justify-between rounded-2xl bg-[#FFFBEB] px-3.5 py-2.5 border border-[#F59E0B] text-xs">
+                  <span className="font-bold text-[#92400E]">
+                    SKY Hero Pin · {selectedHeroPkg.days} Days
+                  </span>
+                  <span className="text-base font-extrabold text-[#B45309]">
+                    ₹{selectedHeroPkg.amount}
+                  </span>
+                </div>
+
+                {/* Live Platform Billing UPI QR + Copy ID */}
+                <div className="rounded-2xl bg-[#FAF7F2] p-3.5 border border-[#E6DFD3] space-y-2.5 text-center">
+                  {billing?.upiQrUrl ? (
+                    <img
+                      src={billing.upiQrUrl}
+                      alt="Platform UPI QR Code"
+                      className="mx-auto h-40 w-40 rounded-xl border border-[#DDD5C7] bg-white object-contain p-1"
+                    />
+                  ) : (
+                    <div className="mx-auto flex h-28 w-28 items-center justify-center rounded-2xl bg-white border border-[#DDD5C7] text-[#57534E]">
+                      <QrCode className="h-12 w-12" />
+                    </div>
+                  )}
+
+                  {billing?.payeeName && (
+                    <p className="text-xs font-bold text-[#1F2937]">{billing.payeeName}</p>
+                  )}
+
+                  {billing?.upiId ? (
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 border border-[#DDD5C7]">
+                      <span className="truncate font-mono text-xs font-bold text-[#1F2937]">
+                        {billing.upiId}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy('hero-upi', billing.upiId)}
+                        className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg bg-[#EFE9DF] px-2.5 text-[11px] font-bold text-[#1C1917]"
+                      >
+                        {copiedKey === 'hero-upi' ? (
+                          <Check className="h-3.5 w-3.5 text-[#15803D]" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        <span>{copiedKey === 'hero-upi' ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] font-medium text-[#57534E]">
+                      UPI details are managed by HQ. Email{' '}
+                      <strong className="text-[#1F2937]">{supportEmail}</strong> for payment help.
+                    </p>
+                  )}
+                </div>
+
+                {/* Collapsible Bank Details */}
+                {(billing?.bankName || billing?.accountNumber || billing?.ifscCode) && (
+                  <div className="rounded-2xl bg-[#FAF7F2] border border-[#E6DFD3] overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setHeroBankOpen((o) => !o)}
+                      className="flex w-full min-h-[44px] items-center justify-between px-3.5 text-xs font-bold text-[#1F2937]"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Landmark className="h-4 w-4 text-[#15803D]" />
+                        <span>Bank Transfer Details</span>
+                      </span>
+                      {heroBankOpen ? (
+                        <ChevronUp className="h-4 w-4 text-[#57534E]" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 text-[#57534E]" />
+                      )}
+                    </button>
+                    {heroBankOpen && (
+                      <div className="px-3.5 pb-3 space-y-1.5 text-xs border-t border-[#E6DFD3] pt-2">
+                        {billing.bankName && (
+                          <p className="text-[#57534E]">
+                            Bank: <strong className="text-[#1F2937]">{billing.bankName}</strong>
+                          </p>
+                        )}
+                        {billing.accountNumber && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[#57534E]">
+                              A/C: <strong className="font-mono text-[#1F2937]">{billing.accountNumber}</strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleCopy('hero-acct', billing.accountNumber)}
+                              className="text-[11px] font-bold text-[#15803D]"
+                            >
+                              {copiedKey === 'hero-acct' ? 'Copied' : 'Copy'}
+                            </button>
+                          </div>
+                        )}
+                        {billing.ifscCode && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[#57534E]">
+                              IFSC: <strong className="font-mono text-[#1F2937]">{billing.ifscCode}</strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleCopy('hero-ifsc', billing.ifscCode)}
+                              className="text-[11px] font-bold text-[#15803D]"
+                            >
+                              {copiedKey === 'hero-ifsc' ? 'Copied' : 'Copy'}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <label htmlFor="hero-utr" className="block text-xs font-bold text-[#1F2937] mb-1">
+                    UPI UTR / Transaction Reference Number *
+                  </label>
+                  <input
+                    id="hero-utr"
+                    type="text"
+                    required
+                    value={heroUtr}
+                    onChange={(e) => setHeroUtr(e.target.value.toUpperCase())}
+                    placeholder="e.g. 412345678901"
+                    className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base font-bold text-[#1F2937]"
+                  />
+                </div>
+
+                {heroError && (
+                  <p role="alert" className="text-xs font-bold text-[#991B1B]">
+                    {heroError}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={heroSubmitting}
+                  className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#15803D] px-4 text-sm font-extrabold text-white shadow-sm disabled:opacity-60"
+                >
+                  {heroSubmitting ? 'Submitting…' : 'Submit Hero Pin Payment'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setHeroPaymentStep(false)}
+                  className="inline-flex w-full min-h-[40px] items-center justify-center text-xs font-bold text-[#57534E]"
+                >
+                  ← Back to Packages
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 2. 3-Tab Segmented Plan Picker Modal (X/Grok-style) */}
       {pickerOpen && (

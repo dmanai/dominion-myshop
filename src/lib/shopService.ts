@@ -1271,6 +1271,11 @@ export interface ShopSubscriptionData {
   pendingPaymentPlan: string | null;
   pendingPaymentAmount: number | null;
   pendingPaymentAt: string | null;
+  pinToSkyHero?: boolean;
+  skyHeroPinnedUntil?: string | null;
+  pendingHeroPinUtr?: string | null;
+  pendingHeroPinDays?: number | null;
+  pendingHeroPinAmount?: number | null;
 }
 
 export interface PlatformBillingSettings {
@@ -1331,6 +1336,23 @@ export async function getShopSubscriptionAdmin(
             ? r.pending_payment_submitted_at
             : typeof r.pending_payment_at === 'string'
             ? r.pending_payment_at
+            : null,
+        pinToSkyHero: Boolean(r.pin_to_sky_hero),
+        skyHeroPinnedUntil:
+          typeof r.sky_hero_pinned_until === 'string' && r.sky_hero_pinned_until.trim()
+            ? r.sky_hero_pinned_until
+            : null,
+        pendingHeroPinUtr:
+          typeof r.pending_hero_pin_utr === 'string' && r.pending_hero_pin_utr.trim()
+            ? r.pending_hero_pin_utr
+            : null,
+        pendingHeroPinDays:
+          r.pending_hero_pin_days !== null && r.pending_hero_pin_days !== undefined
+            ? Number(r.pending_hero_pin_days) || null
+            : null,
+        pendingHeroPinAmount:
+          r.pending_hero_pin_amount !== null && r.pending_hero_pin_amount !== undefined
+            ? Number(r.pending_hero_pin_amount) || null
             : null,
       },
     };
@@ -1418,6 +1440,51 @@ export async function submitShopPaymentClaim(params: {
       submittedAt:
         r.pending_payment_submitted_at || r.pending_payment_at || new Date().toISOString(),
     };
+  } catch {
+    return {
+      ok: false,
+      error: 'Unable to submit right now. Please try again or email hornbillaistudio@gmail.com.',
+    };
+  }
+}
+
+export async function submitSkyHeroPinClaim(params: {
+  shopId: string;
+  adminPassword: string;
+  days: number;
+  amount: number;
+  utr: string;
+}): Promise<{ ok: true; utr: string } | { ok: false; error: string }> {
+  const cleanUtr = params.utr.trim().toUpperCase();
+  if (cleanUtr.length < 6) {
+    return { ok: false, error: 'Please enter a valid UPI UTR / Transaction Reference number (min 6 characters).' };
+  }
+  if (!isSupabaseConfigured || !supabase || !params.shopId || !params.adminPassword) {
+    return {
+      ok: false,
+      error: 'Unable to submit Hero Pin claim right now. Please email hornbillaistudio@gmail.com.',
+    };
+  }
+
+  try {
+    const { data, error } = await supabase.rpc('submit_sky_hero_pin_claim', {
+      p_shop_id: params.shopId,
+      p_password: params.adminPassword,
+      p_days: params.days,
+      p_amount: params.amount,
+      p_utr: cleanUtr,
+    });
+    if (error || !data || typeof data !== 'object') {
+      return {
+        ok: false,
+        error: 'Unable to submit right now. Please try again or email hornbillaistudio@gmail.com.',
+      };
+    }
+    const r = data as { ok?: boolean; error?: string };
+    if (!r.ok) {
+      return { ok: false, error: r.error || 'Could not submit Hero Pin payment claim.' };
+    }
+    return { ok: true, utr: cleanUtr };
   } catch {
     return {
       ok: false,
