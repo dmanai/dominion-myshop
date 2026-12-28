@@ -18,6 +18,12 @@ import { PLAN_LIMITS, ShopConfig, ShopItem } from '../types';
 import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
 import { computeDiscountedPrice } from '../utils/pricing';
 import { evaluateShopAvailability, formatReopenTime } from '../utils/shopTiming';
+import {
+  clearBuyerProfile,
+  readBuyerProfile,
+  saveBuyerProfile,
+  saveRecentOrder,
+} from '../utils/buyerMemory';
 import { SafeImage } from './SafeImage';
 import { buildPublicShopUrl } from './ShareShopButtons';
 
@@ -58,6 +64,7 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: Min
   const [buyerName, setBuyerName] = useState('');
   const [buyerPhone, setBuyerPhone] = useState('');
   const [buyerAddress, setBuyerAddress] = useState('');
+  const [rememberedLoaded, setRememberedLoaded] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locationShared, setLocationShared] = useState(false);
   const [locationError, setLocationError] = useState('');
@@ -71,11 +78,28 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: Min
     setOrderingItem(item);
     setFulfilmentMode(config.delivery_available ? 'Delivery' : 'Pickup');
     setQty(1);
+    const saved = readBuyerProfile();
+    if (saved) {
+      setBuyerName(saved.name);
+      setBuyerPhone(saved.phone);
+      setBuyerAddress(saved.address);
+      setRememberedLoaded(true);
+    } else {
+      setRememberedLoaded(false);
+    }
     setOrderError('');
     setLocationError('');
     setLocationShared(false);
     setPlacedOrderCode(null);
     setPlacedWaUrl('');
+  };
+
+  const handleClearRemembered = () => {
+    clearBuyerProfile();
+    setBuyerName('');
+    setBuyerPhone('');
+    setBuyerAddress('');
+    setRememberedLoaded(false);
   };
 
   const closeOrderForm = () => {
@@ -204,6 +228,19 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: Min
     }
 
     const orderCode = res.order.order_code;
+    // Save buyer details & recent order locally on this device (zero login friction)
+    saveBuyerProfile({
+      name: cleanName,
+      phone: digits,
+      address: isPickup ? buyerAddress.trim() : cleanAddress,
+    });
+    saveRecentOrder({
+      orderCode,
+      shopName: config.shop_name,
+      shopSlug,
+      phone: digits,
+      date: new Date().toISOString(),
+    });
     const modeSummary = isPickup
       ? 'Pickup (Free)'
       : `Delivery (${deliveryFee === 0 ? 'Free' : formatINR(deliveryFee)})`;
@@ -538,6 +575,21 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: Min
               </div>
             ) : (
               <form onSubmit={(e) => void handleConfirmOrder(e)} className="space-y-3">
+                {rememberedLoaded && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECFDF5] px-3 py-2 border border-[#BBF7D0]">
+                    <span className="text-[11px] font-bold text-[#15803D]">
+                      Details remembered on this device
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleClearRemembered}
+                      className="text-[11px] font-extrabold text-[#1C1917] underline underline-offset-2"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+
                 {/* Pickup vs Delivery selector when both available */}
                 {canPickup && canDelivery && (
                   <div className="grid grid-cols-2 gap-2">

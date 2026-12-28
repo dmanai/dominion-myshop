@@ -22,14 +22,12 @@ export function SiteFooter({
 }: SiteFooterProps) {
   const [privacyOpen, setPrivacyOpen] = useState(false);
 
-  const profileLabel = isSignedIn ? 'My Profile' : onAdminClick ? 'Seller Login' : 'Create Shop';
+  const profileLabel = isSignedIn ? 'My Profile' : 'Seller Login';
   const profileHref = isSignedIn
     ? adminHref
       ? `${adminHref}?tab=profile`
       : '/join'
-    : onAdminClick && adminHref
-    ? adminHref
-    : '/join';
+    : adminHref || '/join';
 
   return (
     <>
@@ -94,11 +92,17 @@ export function SiteFooter({
               </a>
             )}
 
-            {(onProfileClick || onJoinClick) && (
+            {(onProfileClick || onAdminClick || onJoinClick) && (
               <a
                 href={profileHref}
                 onClick={(e) => {
-                  if (onProfileClick) {
+                  if (isSignedIn && onProfileClick) {
+                    e.preventDefault();
+                    onProfileClick();
+                  } else if (onAdminClick) {
+                    e.preventDefault();
+                    onAdminClick();
+                  } else if (onProfileClick) {
                     e.preventDefault();
                     onProfileClick();
                   } else if (onJoinClick) {
@@ -109,19 +113,6 @@ export function SiteFooter({
                 className="no-print inline-flex min-h-[44px] items-center justify-center rounded-lg px-2.5 text-xs font-medium text-[#57534E] hover:text-[#1F2937] transition"
               >
                 {profileLabel}
-              </a>
-            )}
-
-            {adminHref && onAdminClick && (
-              <a
-                href={adminHref}
-                onClick={(e) => {
-                  e.preventDefault();
-                  onAdminClick();
-                }}
-                className="no-print inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg px-3 text-xs font-medium text-[#57534E] hover:text-[#1F2937] transition"
-              >
-                Admin
               </a>
             )}
           </div>

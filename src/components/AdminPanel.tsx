@@ -401,9 +401,9 @@ export function AdminPanel({
               <Lock className="h-6 w-6" />
             </span>
             <div className="min-w-0">
-              <h1 className="text-xl font-extrabold text-[#1F2937]">Admin Login</h1>
+              <h1 className="text-xl font-extrabold text-[#1F2937]">Seller Login</h1>
               <p className="text-xs font-medium text-[#57534E]">
-                Manage shop, products, Orders, Status & Tracker
+                Manage your shop, products, Orders, Status &amp; Order Kit
               </p>
             </div>
           </div>
@@ -455,7 +455,7 @@ export function AdminPanel({
               className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534] disabled:opacity-60"
             >
               <Lock className="h-5 w-5" />
-              <span>{checkingAuth ? 'Checking...' : 'Unlock Admin Panel'}</span>
+              <span>{checkingAuth ? 'Checking...' : 'Sign In to Seller Dashboard'}</span>
             </button>
           </form>
 
@@ -590,7 +590,7 @@ export function AdminPanel({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#15803D] border border-[#BBF7D0]">
-                Admin Panel · {PLAN_LABELS[effectivePlan]}
+                Seller Dashboard · {PLAN_LABELS[effectivePlan]}
               </span>
               {effectivePlan === 'Premium' && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-extrabold text-[#334155] border border-[#94A3B8]">

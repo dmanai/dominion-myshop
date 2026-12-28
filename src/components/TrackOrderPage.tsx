@@ -4,6 +4,7 @@ import { trackOrderSecure } from '../lib/shopService';
 import { BuyerOrderStatus, DbOrderRecord } from '../types';
 import { formatINR } from '../utils/whatsapp';
 import { formatReopenTime } from '../utils/shopTiming';
+import { SavedRecentOrder, readRecentOrders } from '../utils/buyerMemory';
 import { SiteFooter } from './SiteFooter';
 
 interface TrackOrderPageProps {
@@ -28,6 +29,7 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState('');
   const [orders, setOrders] = useState<DbOrderRecord[]>([]);
+  const [recentOrders] = useState<SavedRecentOrder[]>(() => readRecentOrders());
 
   const handleTrack = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,6 +80,29 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
         </div>
 
         <form onSubmit={(e) => void handleTrack(e)} className="mt-4 space-y-3">
+          {recentOrders.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-bold text-[#57534E]">Recent on this phone:</p>
+              <div className="flex flex-wrap gap-1.5">
+                {recentOrders.map((ro) => (
+                  <button
+                    key={`${ro.orderCode}-${ro.shopSlug}`}
+                    type="button"
+                    onClick={() => {
+                      setOrderCode(ro.orderCode.toUpperCase());
+                      if (ro.phone) {
+                        setPhone(ro.phone.replace(/\D/g, '').slice(-10));
+                      }
+                      setError('');
+                    }}
+                    className="inline-flex min-h-[36px] items-center rounded-xl bg-[#ECFDF5] px-2.5 text-[11px] font-bold text-[#15803D] border border-[#BBF7D0] transition hover:bg-[#DCFCE7]"
+                  >
+                    #{ro.orderCode} · {ro.shopName || ro.shopSlug}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div>
             <label htmlFor="track-order-code" className="block text-sm font-semibold text-[#1F2937] mb-1">
               Order Code
