@@ -666,11 +666,11 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
                   setSlugEditedManually(true);
                   setSlug(toSlug(e.target.value));
                 }}
-                placeholder="beads"
+                placeholder="your-shop-name"
                 className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
               />
               <p className="mt-1 text-xs text-[#57534E] break-all">
-                /shop/{slug || 'beads'}
+                /shop/{slug || 'your-shop-name'}
               </p>
               {slugStatus === 'checking' && (
                 <p className="mt-1 text-xs font-medium text-[#57534E]">Checking availability...</p>

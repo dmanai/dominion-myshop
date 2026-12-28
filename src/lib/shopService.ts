@@ -15,7 +15,6 @@ import {
   ShopWarningRecord,
 } from '../types';
 import { OfferType } from '../utils/pricing';
-import { DEMO_BEADS_PRODUCTS, isDemoShopSlug } from '../utils/demoShop';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 export interface LoadedShopResult {
@@ -220,9 +219,7 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
         )
       : [];
 
-    // Safe fallback for demo shop /shop/beads so it never opens empty
-    const items: ShopItem[] =
-      dbItems.length === 0 && isDemoShopSlug(cleanSlug) ? DEMO_BEADS_PRODUCTS : dbItems;
+    const items: ShopItem[] = dbItems;
     // Never hide or lock out already-created products on existing shops
     const effectiveLimit = Math.max(enforcedLimit, items.length);
 

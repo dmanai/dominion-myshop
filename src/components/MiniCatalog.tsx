@@ -18,7 +18,6 @@ import { PLAN_LIMITS, ShopConfig, ShopItem } from '../types';
 import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
 import { computeDiscountedPrice } from '../utils/pricing';
 import { evaluateShopAvailability, formatReopenTime } from '../utils/shopTiming';
-import { isDemoShopSlug } from '../utils/demoShop';
 import { SafeImage } from './SafeImage';
 import { buildPublicShopUrl } from './ShareShopButtons';
 
@@ -37,7 +36,6 @@ function buildItemShareUrl(shopSlug: string): string {
 }
 
 export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: MiniCatalogProps) {
-  const isDemo = isDemoShopSlug(shopSlug);
   const effectiveLimit = Math.max(
     config.product_limit || PLAN_LIMITS[config.plan] || PLAN_LIMITS.Free,
     config.items.length
@@ -68,7 +66,6 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: Min
   const [orderError, setOrderError] = useState('');
   const [placedOrderCode, setPlacedOrderCode] = useState<string | null>(null);
   const [placedWaUrl, setPlacedWaUrl] = useState<string>('');
-  const [demoPreviewMsg, setDemoPreviewMsg] = useState<string>('');
 
   const openOrderForm = (item: ShopItem) => {
     setOrderingItem(item);
@@ -79,7 +76,6 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: Min
     setLocationShared(false);
     setPlacedOrderCode(null);
     setPlacedWaUrl('');
-    setDemoPreviewMsg('');
   };
 
   const closeOrderForm = () => {
@@ -88,7 +84,6 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: Min
     setLocationError('');
     setLocationShared(false);
     setPlacedOrderCode(null);
-    setDemoPreviewMsg('');
   };
 
   const isPickup = fulfilmentMode === 'Pickup' || !canDelivery;
@@ -148,38 +143,6 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: Min
       setOrderError('Please enter your delivery address.');
       return;
     }
-    // Demo Mode: never insert a real order or open a real seller's personal WhatsApp
-    if (isDemo) {
-      const safeQty = Math.max(1, qty);
-      const pricing = computeDiscountedPrice(
-        orderingItem.price,
-        orderingItem.offer_type,
-        orderingItem.offer_value
-      );
-      const subtotal = pricing.finalPrice * safeQty;
-      const deliveryFee = computeDeliveryFee(subtotal);
-      const total = subtotal + deliveryFee;
-      const modeSummary = isPickup
-        ? 'Pickup (Free)'
-        : `Delivery (${deliveryFee === 0 ? 'Free' : formatINR(deliveryFee)})`;
-      const addressLine = isPickup ? `Pickup (${pickupAddr})` : cleanAddress;
-      const demoCode = `DEMO-${Math.floor(1000 + Math.random() * 9000)}`;
-      const previewMessage = [
-        `[DEMO ORDER] ${config.shop_name}`,
-        `Order ID: ${demoCode}`,
-        `- Item: ${orderingItem.name} (${orderingItem.size}) x ${safeQty} - ${formatINR(subtotal)}`,
-        `- Subtotal: ${formatINR(subtotal)} | Pickup / Delivery: ${modeSummary} | Total: ${formatINR(total)}`,
-        `- Name: ${cleanName}`,
-        `- Phone: ${digits}`,
-        `- Address: ${addressLine}`,
-        `Track: https://myshop.hornbillaistudio.in/track`,
-      ].join('\n');
-
-      setPlacedOrderCode(demoCode);
-      setDemoPreviewMsg(previewMessage);
-      return;
-    }
-
     if (!shopId) {
       setOrderError('Shop is not connected to Supabase yet.');
       return;
@@ -305,16 +268,6 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: Min
         </span>
       </div>
 
-      {isDemo && (
-        <div
-          role="note"
-          className="rounded-2xl bg-[#FEF3C7] px-3.5 py-2.5 text-xs font-bold text-[#92400E] border border-[#FDE68A]"
-        >
-          Demo Mode — Browse sample items and try placing a test order. No real message will be
-          sent to a seller.
-        </div>
-      )}
-
       {visibleItems.length === 0 ? (
         <div className="rounded-3xl bg-white p-6 text-center border border-[#E6DFD3]">
           <p className="text-sm font-semibold text-[#1F2937]">No items added yet.</p>
@@ -411,16 +364,7 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: Min
                   )}
 
                   <div className="mt-auto pt-2.5 flex gap-1.5">
-                    {isDemo ? (
-                      <button
-                        type="button"
-                        onClick={() => openOrderForm(item)}
-                        className="inline-flex min-w-0 flex-1 min-h-[48px] items-center justify-center gap-1 rounded-xl bg-[#15803D] px-2 py-2 text-xs font-bold leading-tight text-white text-center transition hover:bg-[#166534] active:scale-[0.98]"
-                      >
-                        <MessageCircle className="h-4 w-4 shrink-0" />
-                        <span>Try Demo Order</span>
-                      </button>
-                    ) : !availability.canOrder ? (
+                    {!availability.canOrder ? (
                       <a
                         href={buildWhatsAppUrl(
                           config.whatsapp_number,
@@ -559,61 +503,39 @@ export function MiniCatalog({ config, shopId, shopSlug, onTrackClick, now }: Min
             </div>
 
             {placedOrderCode ? (
-              demoPreviewMsg ? (
-                <div className="space-y-3 text-left">
-                  <div className="rounded-2xl bg-[#FEF3C7] p-3 border border-[#FDE68A] text-xs font-bold text-[#92400E]">
-                    Demo Order Preview · Order ID: {placedOrderCode}
-                  </div>
-                  <p className="text-xs text-[#57534E]">
-                    In a real shop, tapping confirm sends this exact message directly to the
-                    seller&apos;s WhatsApp. Nothing was sent or saved.
-                  </p>
-                  <pre className="whitespace-pre-wrap rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3] font-sans text-xs leading-relaxed text-[#1F2937]">
-                    {demoPreviewMsg}
-                  </pre>
-                  <button
-                    type="button"
-                    onClick={closeOrderForm}
-                    className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#15803D] px-4 text-sm font-bold text-white"
-                  >
-                    Done Previewing
-                  </button>
+              <div className="space-y-3 text-center">
+                <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#15803D] border border-[#BBF7D0]">
+                  <CheckCircle2 className="h-8 w-8" />
                 </div>
-              ) : (
-                <div className="space-y-3 text-center">
-                  <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#15803D] border border-[#BBF7D0]">
-                    <CheckCircle2 className="h-8 w-8" />
-                  </div>
-                  <p className="text-lg font-extrabold text-[#15803D]">
-                    Order Placed! Order ID: {placedOrderCode}
-                  </p>
-                  <p className="text-xs text-[#57534E]">
-                    Your order is saved and WhatsApp is opening to confirm with {config.shop_name}.
-                  </p>
+                <p className="text-lg font-extrabold text-[#15803D]">
+                  Order Placed! Order ID: {placedOrderCode}
+                </p>
+                <p className="text-xs text-[#57534E]">
+                  Your order is saved and WhatsApp is opening to confirm with {config.shop_name}.
+                </p>
 
-                  <a
-                    href={placedWaUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white"
-                  >
-                    <MessageCircle className="h-5 w-5" />
-                    <span>Open WhatsApp Again</span>
-                  </a>
+                <a
+                  href={placedWaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white"
+                >
+                  <MessageCircle className="h-5 w-5" />
+                  <span>Open WhatsApp Again</span>
+                </a>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeOrderForm();
-                      onTrackClick();
-                    }}
-                    className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#EFE9DF] px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7]"
-                  >
-                    <PackageSearch className="h-4 w-4" />
-                    <span>Track Order</span>
-                  </button>
-                </div>
-              )
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeOrderForm();
+                    onTrackClick();
+                  }}
+                  className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#EFE9DF] px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7]"
+                >
+                  <PackageSearch className="h-4 w-4" />
+                  <span>Track Order</span>
+                </button>
+              </div>
             ) : (
               <form onSubmit={(e) => void handleConfirmOrder(e)} className="space-y-3">
                 {/* Pickup vs Delivery selector when both available */}

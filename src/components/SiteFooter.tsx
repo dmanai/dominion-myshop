@@ -10,8 +10,6 @@ interface SiteFooterProps {
   onProfileClick?: () => void;
   /** True when inside an authenticated seller admin session */
   isSignedIn?: boolean;
-  /** Override visibility of the "Live Demo Shop" footer link (auto-hidden on /shop/ routes) */
-  showDemoLink?: boolean;
 }
 
 export function SiteFooter({
@@ -21,14 +19,8 @@ export function SiteFooter({
   onAdminClick,
   onProfileClick,
   isSignedIn = false,
-  showDemoLink,
 }: SiteFooterProps) {
   const [privacyOpen, setPrivacyOpen] = useState(false);
-
-  const isOnShopRoute =
-    typeof window !== 'undefined' &&
-    window.location.pathname.toLowerCase().startsWith('/shop/');
-  const shouldShowDemoLink = showDemoLink ?? !isOnShopRoute;
 
   const profileLabel = isSignedIn ? 'My Profile' : onAdminClick ? 'Seller Login' : 'Create Shop';
   const profileHref = isSignedIn
@@ -63,15 +55,6 @@ export function SiteFooter({
             <span>Visit Sky</span>
             <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#15803D]" />
           </a>
-
-          {shouldShowDemoLink && (
-            <a
-              href="/shop/beads"
-              className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-[#15803D] transition hover:text-[#166534]"
-            >
-              <span>Live Demo Shop</span>
-            </a>
-          )}
         </div>
 
         {/* Line 2: Copyright + links */}

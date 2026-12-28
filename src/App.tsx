@@ -18,7 +18,6 @@ const AdminPanel = lazy(() =>
 );
 import { getShopBySlug, saveShopToSupabase } from './lib/shopService';
 import { buildWhatsAppUrl } from './utils/whatsapp';
-import { isDemoShopSlug } from './utils/demoShop';
 import {
   evaluateShopAvailability,
   formatReopenCountdown,
@@ -306,25 +305,14 @@ export function App() {
 
             <div className="space-y-3 pt-1">
               <a
-                href="/shop/beads"
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigateTo('/shop/beads');
-                }}
-                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
-              >
-                <Store className="h-5 w-5" />
-                <span>View Live Demo Shop</span>
-              </a>
-
-              <a
                 href="/join?mode=request"
                 onClick={(e) => {
                   e.preventDefault();
                   navigateTo('/join?mode=request');
                 }}
-                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-white px-4 text-base font-bold text-[#15803D] border-2 border-[#15803D] transition hover:bg-[#ECFDF5]"
+                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
               >
+                <Store className="h-5 w-5" />
                 <span>Request Invite</span>
               </a>
 
@@ -468,8 +456,7 @@ export function App() {
             <div className="space-y-1.5">
               <h1 className="text-2xl font-extrabold text-[#1F2937]">Page Not Found</h1>
               <p className="text-sm text-[#57534E] leading-relaxed">
-                This link doesn&apos;t exist on MyShop. Head back home or explore our live demo
-                shop.
+                This link doesn&apos;t exist on MyShop. Please check the link or head back home.
               </p>
             </div>
             <div className="space-y-2.5">
@@ -481,18 +468,7 @@ export function App() {
                 }}
                 className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
               >
-                Back to Home
-              </a>
-              <a
-                href="/shop/beads"
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigateTo('/shop/beads');
-                }}
-                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#EFE9DF] px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
-              >
-                <Store className="h-4 w-4 text-[#15803D]" />
-                <span>View Live Demo Shop</span>
+                Back to MyShop Home
               </a>
             </div>
           </section>
@@ -572,22 +548,20 @@ export function App() {
             Shop not available
           </h1>
           <p className="text-sm text-[#57534E] leading-relaxed">
-            This shop link isn&apos;t active right now. Please check the link with the seller or
-            explore our live demo shop.
+            This shop link isn&apos;t active right now. Please check the link with the seller.
           </p>
           <a
-            href="/shop/beads"
+            href="/"
             onClick={(e) => {
               e.preventDefault();
-              navigateTo('/shop/beads');
+              navigateTo('/');
             }}
             className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
           >
             <Store className="h-5 w-5" />
-            <span>Explore Live Demo Shop</span>
+            <span>Back to MyShop Home</span>
           </a>
           <SiteFooter
-            showDemoLink
             onJoinClick={() => navigateTo('/join')}
             onTermsClick={() => navigateTo('/terms')}
             onProfileClick={() => navigateTo('/join')}
@@ -800,22 +774,15 @@ export function App() {
             <p className="text-sm font-bold text-[#1F2937]">
               Ready to order or have a question?
             </p>
-            {isDemoShopSlug(route.slug) ? (
-              <p className="rounded-2xl bg-[#FEF3C7] px-3.5 py-2.5 text-xs font-bold text-[#92400E] border border-[#FDE68A]">
-                Demo Mode: Tap &ldquo;Try Demo Order&rdquo; on any item above to preview the
-                WhatsApp order message without messaging a real seller.
-              </p>
-            ) : (
-              <a
-                href={footerChatUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
-              >
-                <MessageCircle className="h-5 w-5 shrink-0" />
-                <span>Chat on WhatsApp</span>
-              </a>
-            )}
+            <a
+              href={footerChatUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
+            >
+              <MessageCircle className="h-5 w-5 shrink-0" />
+              <span>Chat on WhatsApp</span>
+            </a>
 
             <a
               href="/track"
