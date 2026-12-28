@@ -33,8 +33,8 @@ export type ShopFetchResponse =
 function normalizePlan(rawPlan?: unknown): PlanTier {
   if (typeof rawPlan !== 'string') return 'Free';
   const lowered = rawPlan.trim().toLowerCase();
-  if (lowered === 'gold') return 'Gold';
-  if (lowered === 'premium') return 'Premium';
+  if (lowered === 'gold' || lowered === 'complete') return 'Gold';
+  if (lowered === 'premium' || lowered === 'starter') return 'Premium';
   return 'Free';
 }
 
@@ -314,6 +314,7 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
           ? shopRow.preorder_note
           : null,
       is_verified: Boolean(shopRow.is_verified),
+      verified_by_tribal_harvest: Boolean(shopRow.verified_by_tribal_harvest),
       village: asString(shopRow.village),
       invite_code_used: asString(shopRow.invite_code_used),
       shop_type: (['Food', 'General', 'Craft', 'Farm', 'Bakery'].includes(asString(shopRow.shop_type))

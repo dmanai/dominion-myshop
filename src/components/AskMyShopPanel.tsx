@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   CheckCircle2,
@@ -9,10 +9,14 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
-import { DbOrderRecord, ShopItem } from '../types';
+import { DbOrderRecord, PLAN_MONTHLY_QUOTAS, PlanTier, ShopItem } from '../types';
+import { SUPPORT_WHATSAPP } from '../config/shopConfig';
+import { fetchMonthlyUsage, incrementMonthlyUsage, readLocalUsage } from '../utils/monthlyUsage';
 import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
 
 interface AskMyShopPanelProps {
+  shopId?: string | null;
+  plan?: PlanTier;
   shopName: string;
   shopSlug: string;
   shopPhoto?: string;
@@ -21,7 +25,7 @@ interface AskMyShopPanelProps {
   closeTime?: string;
   products: ShopItem[];
   orders: DbOrderRecord[];
-  onGoToTab?: (tab: 'orders' | 'order-kit' | 'customers' | 'manage') => void;
+  onGoToTab?: (tab: 'orders' | 'order-kit' | 'customers' | 'manage' | 'products') => void;
 }
 
 type ChipId = 'sales' | 'orders' | 'crm' | 'install' | 'health';
@@ -53,6 +57,8 @@ function inRange(dateStr: string, days: 'today' | 'week' | 'month' | 'year', now
 }
 
 export function AskMyShopPanel({
+  shopId = null,
+  plan = 'Free',
   shopName,
   shopSlug,
   shopPhoto = '',
@@ -66,6 +72,29 @@ export function AskMyShopPanel({
   const [activeChip, setActiveChip] = useState<ChipId>('sales');
   const [question, setQuestion] = useState('');
   const [customReply, setCustomReply] = useState<{ title: string; body: string } | null>(null);
+  const [usageCount, setUsageCount] = useState<number>(() => readLocalUsage(shopId, 'ask_myshop'));
+  const [limitHit, setLimitHit] = useState(false);
+
+  const monthlyLimit = PLAN_MONTHLY_QUOTAS[plan]?.askMyShop ?? null;
+
+  useEffect(() => {
+    let active = true;
+    void fetchMonthlyUsage(shopId, 'ask_myshop').then((c) => {
+      if (active) setUsageCount(c);
+    });
+    return () => {
+      active = false;
+    };
+  }, [shopId]);
+
+  const upgradeUrl = SUPPORT_WHATSAPP
+    ? buildWhatsAppUrl(
+        SUPPORT_WHATSAPP,
+        `Hello Tribal Harvest! I reached my monthly Ask MyShop limit for ${shopName}${
+          shopSlug ? ` (/shop/${shopSlug})` : ''
+        } and want to upgrade my plan.`
+      )
+    : '';
 
   const live = useMemo(() => {
     const now = new Date();
@@ -154,15 +183,30 @@ export function AskMyShopPanel({
     ? `https://myshop.hornbillaistudio.in/shop/${shopSlug}`
     : 'https://myshop.hornbillaistudio.in';
 
-  const handleChip = (id: ChipId) => {
+  const consumeAskQuota = async (): Promise<boolean> => {
+    if (monthlyLimit !== null && usageCount >= monthlyLimit) {
+      setLimitHit(true);
+      return false;
+    }
+    setLimitHit(false);
+    const next = await incrementMonthlyUsage(shopId, 'ask_myshop');
+    setUsageCount(next);
+    return true;
+  };
+
+  const handleChip = async (id: ChipId) => {
+    const allowed = await consumeAskQuota();
+    if (!allowed) return;
     setActiveChip(id);
     setCustomReply(null);
   };
 
-  const handleAskSubmit = (e: React.FormEvent) => {
+  const handleAskSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const q = question.trim().toLowerCase();
     if (!q) return;
+    const allowed = await consumeAskQuota();
+    if (!allowed) return;
 
     if (q.includes('sale') || q.includes('revenue') || q.includes('earn') || q.includes('money')) {
       setCustomReply({
@@ -215,7 +259,7 @@ export function AskMyShopPanel({
     <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-3">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F5F3FF] text-[#6D28D9] border border-[#DDD6FE]">
             <Sparkles className="h-5 w-5" />
           </span>
           <div>
@@ -225,7 +269,42 @@ export function AskMyShopPanel({
             </p>
           </div>
         </div>
+        <span
+          className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold border ${
+            monthlyLimit === null
+              ? 'bg-[#FEF3C7] text-[#92400E] border-[#F59E0B]'
+              : usageCount >= monthlyLimit
+              ? 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
+              : 'bg-[#F5F3FF] text-[#6D28D9] border-[#DDD6FE]'
+          }`}
+        >
+          {monthlyLimit === null
+            ? 'Unlimited · Gold'
+            : `${usageCount} / ${monthlyLimit} questions this mo`}
+        </span>
       </div>
+
+      {limitHit && monthlyLimit !== null && (
+        <div
+          role="alert"
+          className="rounded-2xl bg-[#FEF3C7] p-3 border border-[#FDE68A] space-y-2"
+        >
+          <p className="text-xs font-extrabold text-[#92400E]">
+            Monthly limit reached ({monthlyLimit}/{monthlyLimit}) · Resets on the 1st
+          </p>
+          {upgradeUrl && (
+            <a
+              href={upgradeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-full min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-xs font-bold text-white"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              <span>Upgrade on WhatsApp</span>
+            </a>
+          )}
+        </div>
+      )}
 
       {/* 1-tap smart quick-action chips */}
       <div className="flex flex-wrap gap-1.5">
@@ -236,7 +315,7 @@ export function AskMyShopPanel({
             <button
               key={chip.id}
               type="button"
-              onClick={() => handleChip(chip.id)}
+              onClick={() => void handleChip(chip.id)}
               className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold border transition ${
                 active
                   ? 'bg-[#059669] text-white border-[#059669] shadow-sm'
@@ -251,7 +330,7 @@ export function AskMyShopPanel({
       </div>
 
       {/* Question Input */}
-      <form onSubmit={handleAskSubmit} className="flex gap-2">
+      <form onSubmit={(e) => void handleAskSubmit(e)} className="flex gap-2">
         <input
           type="text"
           value={question}

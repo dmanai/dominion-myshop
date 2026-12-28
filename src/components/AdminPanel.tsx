@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import {
+  Award,
   BarChart3,
   Check,
   ClipboardList,
@@ -10,11 +11,13 @@ import {
   Lock,
   MapPin,
   MessageCircle,
+  Package,
   Plus,
   QrCode,
   RotateCcw,
   Save,
   Settings,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
   Trash2,
@@ -26,6 +29,7 @@ import { verifyShopPassword } from '../lib/shopService';
 import { ADMIN_WHATSAPP, SUPPORT_WHATSAPP } from '../config/shopConfig';
 import { checkBannedItemContent } from '../utils/bannedItems';
 import {
+  DbOrderRecord,
   OrderSlipData,
   OrderStatus,
   PLAN_LABELS,
@@ -51,6 +55,7 @@ import { MessageBlocks } from './MessageBlocks';
 import { SafeImage } from './SafeImage';
 import { AdminOrdersTab } from './AdminOrdersTab';
 import { AdminDashboardTab } from './AdminDashboardTab';
+import { AskMyShopPanel } from './AskMyShopPanel';
 import { AdminCustomersTab } from './AdminCustomersTab';
 import { AdminProfileTab } from './AdminProfileTab';
 const AdminOrderKitTab = lazy(() =>
@@ -78,13 +83,15 @@ interface AdminPanelProps {
 
 type AdminTab =
   | 'dashboard'
-  | 'manage'
+  | 'ask'
   | 'orders'
-  | 'customers'
-  | 'profile'
-  | 'status'
+  | 'products'
   | 'order-kit'
-  | 'tracker';
+  | 'customers'
+  | 'status'
+  | 'manage'
+  | 'tracker'
+  | 'profile';
 
 export function AdminPanel({
   config,
@@ -114,6 +121,7 @@ export function AdminPanel({
   const [checkingAuth, setCheckingAuth] = useState(false);
   const [adminTab, setAdminTab] = useState<AdminTab>('dashboard');
   const [ordersFilterPhone, setOrdersFilterPhone] = useState<string>('');
+  const [cachedOrders, setCachedOrders] = useState<DbOrderRecord[]>([]);
 
   const [draft, setDraft] = useState<ShopConfig>(config);
   const [showNumber, setShowNumber] = useState(false);
@@ -503,12 +511,28 @@ export function AdminPanel({
       tintBorder: '#A7F3D0',
     },
     {
+      id: 'ask',
+      label: 'Ask MyShop',
+      icon: Sparkles,
+      color: '#6D28D9',
+      tintBg: '#F5F3FF',
+      tintBorder: '#DDD6FE',
+    },
+    {
       id: 'orders',
       label: 'Orders',
       icon: ShoppingBag,
       color: '#2563EB',
       tintBg: '#EFF6FF',
       tintBorder: '#BFDBFE',
+    },
+    {
+      id: 'products',
+      label: 'Products',
+      icon: Package,
+      color: '#0891B2',
+      tintBg: '#ECFEFF',
+      tintBorder: '#A5F3FC',
     },
     {
       id: 'order-kit',
@@ -527,20 +551,20 @@ export function AdminPanel({
       tintBorder: '#FED7AA',
     },
     {
-      id: 'manage',
-      label: 'Shop',
-      icon: Settings,
-      color: '#0D9488',
-      tintBg: '#F0FDFA',
-      tintBorder: '#99F6E4',
-    },
-    {
       id: 'status',
       label: 'Status',
       icon: Sparkles,
       color: '#DB2777',
       tintBg: '#FDF2F8',
       tintBorder: '#FBCFE8',
+    },
+    {
+      id: 'manage',
+      label: 'Shop',
+      icon: Settings,
+      color: '#0D9488',
+      tintBg: '#F0FDFA',
+      tintBorder: '#99F6E4',
     },
     {
       id: 'tracker',
@@ -566,9 +590,29 @@ export function AdminPanel({
       <header className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3]">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#15803D] border border-[#BBF7D0]">
-              Admin Panel
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#15803D] border border-[#BBF7D0]">
+                Admin Panel · {PLAN_LABELS[effectivePlan]}
+              </span>
+              {effectivePlan === 'Premium' && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-extrabold text-[#334155] border border-[#94A3B8]">
+                  <Award className="h-3 w-3 shrink-0 text-[#64748B]" />
+                  <span>Silver Badge</span>
+                </span>
+              )}
+              {effectivePlan === 'Gold' && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-extrabold text-[#92400E] border border-[#F59E0B]">
+                  <Award className="h-3 w-3 shrink-0 text-[#D97706]" />
+                  <span>Gold Badge</span>
+                </span>
+              )}
+              {draft.verified_by_tribal_harvest && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-extrabold text-[#15803D] border border-[#86EFAC]">
+                  <ShieldCheck className="h-3 w-3 shrink-0" />
+                  <span>Verified by Tribal Harvest</span>
+                </span>
+              )}
+            </div>
             <h1 className="mt-1 text-xl font-extrabold text-[#1F2937] break-words">
               {draft.shop_name}
             </h1>
@@ -995,10 +1039,10 @@ export function AdminPanel({
         )}
       </header>
 
-      {/* Admin Navigation Tabs — Prominent rainbow color-coded 2x4 / 4x2 grid */}
+      {/* Admin Navigation Tabs — 10-box rainbow grid (2-col mobile / 5-col desktop) */}
       <nav
         aria-label="Admin sections"
-        className="no-print grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-3xl bg-white p-2.5 shadow-sm border border-[#E6DFD3]"
+        className="no-print grid grid-cols-2 sm:grid-cols-5 gap-2 rounded-3xl bg-white p-2.5 shadow-sm border border-[#E6DFD3]"
       >
         {adminTabs.map((tab) => {
           const Icon = tab.icon;
@@ -1041,6 +1085,7 @@ export function AdminPanel({
           shopId={shopId}
           shopSlug={shopSlug || ''}
           adminPassword={adminPassword}
+          plan={effectivePlan}
           shopName={draft.shop_name || config.shop_name}
           shopLocation={draft.town || config.town}
           shopPhoto={draft.shop_photo || config.shop_photo}
@@ -1048,7 +1093,24 @@ export function AdminPanel({
           openTime={draft.open_time}
           closeTime={draft.close_time}
           products={visibleItems}
-          onRestockClick={() => setAdminTab('manage')}
+          onRestockClick={() => setAdminTab('products')}
+          onOrdersLoaded={(orders) => setCachedOrders(orders)}
+          onGoToTab={(tab) => setAdminTab(tab)}
+        />
+      )}
+
+      {adminTab === 'ask' && (
+        <AskMyShopPanel
+          shopId={shopId}
+          plan={effectivePlan}
+          shopName={draft.shop_name || config.shop_name}
+          shopSlug={shopSlug || ''}
+          shopPhoto={draft.shop_photo || config.shop_photo}
+          shopStatus={draft.shop_status}
+          openTime={draft.open_time}
+          closeTime={draft.close_time}
+          products={visibleItems}
+          orders={cachedOrders}
           onGoToTab={(tab) => setAdminTab(tab)}
         />
       )}
@@ -1074,48 +1136,81 @@ export function AdminPanel({
 
             <div>
               <label htmlFor="adm-shop-photo" className="block text-sm font-semibold text-[#1F2937] mb-1">
-                Shop Logo URL
+                Personalized Shop DP / Logo
               </label>
-              <div className="flex items-start gap-2.5">
-                <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-[#E7E5E4] border border-[#DDD5C7]">
-                  <SafeImage src={draft.shop_photo} alt={draft.shop_name || 'Shop'} kind="shop" />
-                </div>
-                <div className="min-w-0 flex-1 space-y-2">
-                  <input
-                    id="adm-shop-photo"
-                    type="text"
-                    value={draft.shop_photo}
-                    onChange={(e) => {
-                      setLogoError('');
-                      updateField('shop_photo', e.target.value);
-                    }}
-                    placeholder="https://..."
-                    className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
-                  />
-                  <label className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#EFE9DF] px-3 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]">
-                    <Upload className="h-4 w-4 shrink-0" />
-                    <span>Upload Logo</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      onChange={(e) => {
-                        void handleLogoUpload(e.target.files?.[0]);
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-                  <p className="text-[11px] font-medium text-[#57534E]">{IMAGE_HELPER_TEXT}</p>
-                  {logoError && (
-                    <p
-                      role="alert"
-                      className="rounded-xl bg-[#FEF2F2] px-3 py-2 text-xs font-bold text-[#991B1B] border border-[#FECACA]"
-                    >
-                      {logoError}
+              {effectivePlan === 'Free' ? (
+                <div className="flex items-start gap-3 rounded-2xl bg-[#FAF7F2] p-3 border border-[#DDD5C7]">
+                  <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-[#ECFDF5] border border-[#BBF7D0]">
+                    <SafeImage src="" alt={draft.shop_name || 'Shop'} kind="shop" />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <p className="text-xs font-extrabold text-[#1F2937]">
+                      Upgrade to Premium for Personalized Shop DP
                     </p>
-                  )}
+                    <p className="text-[11px] font-medium text-[#57534E]">
+                      Basic shops display a clean initials avatar. Upgrade to Premium (₹199 / 6
+                      months) or Gold to upload your own logo.
+                    </p>
+                    {SUPPORT_WHATSAPP && (
+                      <a
+                        href={buildWhatsAppUrl(
+                          SUPPORT_WHATSAPP,
+                          `Hello Tribal Harvest! I want to upgrade ${draft.shop_name}${
+                            shopSlug ? ` (/shop/${shopSlug})` : ''
+                          } to Premium for a Personalized Shop DP and Silver Badge.`
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-xs font-bold text-white"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        <span>Upgrade on WhatsApp</span>
+                      </a>
+                    )}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="flex items-start gap-2.5">
+                  <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-[#E7E5E4] border border-[#DDD5C7]">
+                    <SafeImage src={draft.shop_photo} alt={draft.shop_name || 'Shop'} kind="shop" />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <input
+                      id="adm-shop-photo"
+                      type="text"
+                      value={draft.shop_photo}
+                      onChange={(e) => {
+                        setLogoError('');
+                        updateField('shop_photo', e.target.value);
+                      }}
+                      placeholder="https://..."
+                      className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none"
+                    />
+                    <label className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#EFE9DF] px-3 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]">
+                      <Upload className="h-4 w-4 shrink-0" />
+                      <span>Upload Logo</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        onChange={(e) => {
+                          void handleLogoUpload(e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    <p className="text-[11px] font-medium text-[#57534E]">{IMAGE_HELPER_TEXT}</p>
+                    {logoError && (
+                      <p
+                        role="alert"
+                        className="rounded-xl bg-[#FEF2F2] px-3 py-2 text-xs font-bold text-[#991B1B] border border-[#FECACA]"
+                      >
+                        {logoError}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div>
@@ -1501,24 +1596,75 @@ export function AdminPanel({
             </div>
           </section>
 
-          {/* Products CRUD */}
+          {/* Save / Export / Reset Actions (Shop Settings) */}
+          <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-2.5">
+            {saveError && (
+              <p
+                role="alert"
+                className="rounded-xl bg-[#FEF2F2] px-3.5 py-2.5 text-sm font-bold text-[#991B1B] border border-[#FECACA]"
+              >
+                {saveError}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleSave()}
+              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
+            >
+              {savedNotice ? (
+                <>
+                  <Check className="h-5 w-5" />
+                  <span>Saved</span>
+                </>
+              ) : (
+                <>
+                  <Save className="h-5 w-5" />
+                  <span>Save Changes</span>
+                </>
+              )}
+            </button>
+          </section>
+        </>
+      )}
+
+      {adminTab === 'products' && (
+        <>
+          {/* Dedicated Products & Catalogue Tab */}
           <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3]">
             <div className="flex items-center justify-between gap-2 mb-3">
               <div>
                 <h2 className="text-base font-extrabold text-[#1F2937]">
-                  Products ({usedCount}/{productLimit})
+                  Products &amp; Catalogue ({usedCount}/{productLimit})
                 </h2>
-                <p className="text-xs font-medium text-[#57534E]">{effectivePlan} Plan</p>
+                <p className="text-xs font-medium text-[#57534E]">
+                  {PLAN_LABELS[effectivePlan]} Plan · live quota bar
+                </p>
               </div>
               <button
                 type="button"
                 onClick={addProduct}
                 disabled={!canAddMore}
-                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3.5 text-sm font-bold text-white transition hover:bg-[#166534] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#0891B2] px-3.5 text-sm font-bold text-white transition hover:bg-[#0E7490] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Plus className="h-4 w-4" />
                 <span>Add</span>
               </button>
+            </div>
+
+            {/* Live X / limit quota bar */}
+            <div className="mb-3 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] font-bold text-[#57534E]">
+                <span>{usedCount} / {productLimit} products used</span>
+                <span>{PLAN_LABELS[effectivePlan]}</span>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E6DFD3]">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    usedCount >= productLimit ? 'bg-[#D97706]' : 'bg-[#0891B2]'
+                  }`}
+                  style={{ width: `${Math.min(100, Math.round((usedCount / Math.max(1, productLimit)) * 100))}%` }}
+                />
+              </div>
             </div>
 
             {/* Plan usage banner & Upgrade CTA (uses platform SUPPORT_WHATSAPP only) */}
@@ -1945,7 +2091,7 @@ export function AdminPanel({
             </div>
           }
         >
-          <AdminOrderKitTab config={draft} shopSlug={shopSlug || ''} />
+          <AdminOrderKitTab config={draft} shopSlug={shopSlug || ''} shopId={shopId} />
         </Suspense>
       )}
 

@@ -57,6 +57,7 @@ export const CONFIG: ShopConfig = {
   allow_preorder: false,
   preorder_note: null,
   is_verified: false,
+  verified_by_tribal_harvest: false,
   village: 'Chumoukedima',
   invite_code_used: '',
   shop_type: 'General',

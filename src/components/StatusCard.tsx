@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, RefreshCw, Sparkles } from 'lucide-react';
-import { PLAN_LIMITS, ShopConfig } from '../types';
+import { PLAN_LIMITS, PLAN_MONTHLY_QUOTAS, ShopConfig } from '../types';
+import { SUPPORT_WHATSAPP } from '../config/shopConfig';
+import { fetchMonthlyUsage, incrementMonthlyUsage, readLocalUsage } from '../utils/monthlyUsage';
 import { downloadDataUrl, drawRoundedRect, loadImageSafe, wrapTextLines } from '../utils/canvasDraw';
-import { formatINR } from '../utils/whatsapp';
+import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
 import { ShareToCustomerModal } from './ShareToCustomerModal';
 
 interface StatusCardProps {
@@ -19,6 +21,29 @@ export function StatusCard({ config, shopId = null, shopSlug = '' }: StatusCardP
   const [renderError, setRenderError] = useState('');
   const [statusToast, setStatusToast] = useState('');
   const [shareCustomerOpen, setShareCustomerOpen] = useState(false);
+  const [usageCount, setUsageCount] = useState<number>(() => readLocalUsage(shopId, 'status_cards'));
+  const [limitHit, setLimitHit] = useState(false);
+
+  const monthlyLimit = PLAN_MONTHLY_QUOTAS[config.plan]?.statusCards ?? null;
+
+  useEffect(() => {
+    let active = true;
+    void fetchMonthlyUsage(shopId, 'status_cards').then((c) => {
+      if (active) setUsageCount(c);
+    });
+    return () => {
+      active = false;
+    };
+  }, [shopId]);
+
+  const upgradeUrl = SUPPORT_WHATSAPP
+    ? buildWhatsAppUrl(
+        SUPPORT_WHATSAPP,
+        `Hello Tribal Harvest! I reached my monthly Status Card limit for ${config.shop_name}${
+          shopSlug ? ` (/shop/${shopSlug})` : ''
+        } and want to upgrade my plan.`
+      )
+    : '';
 
   useEffect(() => {
     setOfferText(config.top_offer);
@@ -235,13 +260,28 @@ export function StatusCard({ config, shopId = null, shopSlug = '' }: StatusCardP
     void renderCanvas();
   }, [renderCanvas]);
 
-  const handleDownload = () => {
+  const consumeStatusQuota = async (): Promise<boolean> => {
+    if (monthlyLimit !== null && usageCount >= monthlyLimit) {
+      setLimitHit(true);
+      return false;
+    }
+    setLimitHit(false);
+    const next = await incrementMonthlyUsage(shopId, 'status_cards');
+    setUsageCount(next);
+    return true;
+  };
+
+  const handleDownload = async () => {
     if (!previewUrl) return;
+    const allowed = await consumeStatusQuota();
+    if (!allowed) return;
     const slug = (config.shop_name || 'myshop').toLowerCase().replace(/[^a-z0-9]+/g, '-');
     downloadDataUrl(previewUrl, `${slug}-status-9x16.png`);
   };
 
   const handleShareToStatus = async () => {
+    const allowed = await consumeStatusQuota();
+    if (!allowed) return;
     const link = shopSlug
       ? `https://myshop.hornbillaistudio.in/shop/${shopSlug}`
       : 'https://myshop.hornbillaistudio.in';
@@ -308,11 +348,47 @@ export function StatusCard({ config, shopId = null, shopSlug = '' }: StatusCardP
             Top Offer + Top 3 items ready to post on WhatsApp Status.
           </p>
         </div>
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#EFE9DF] px-2.5 py-1 text-[11px] font-bold text-[#57534E]">
-          <Sparkles className="h-3 w-3 text-[#15803D]" />
-          <span>1080×1920</span>
-        </span>
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#EFE9DF] px-2.5 py-1 text-[11px] font-bold text-[#57534E]">
+            <Sparkles className="h-3 w-3 text-[#15803D]" />
+            <span>1080×1920</span>
+          </span>
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${
+              monthlyLimit === null
+                ? 'bg-[#FEF3C7] text-[#92400E] border-[#F59E0B]'
+                : usageCount >= monthlyLimit
+                ? 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
+                : 'bg-[#FDF2F8] text-[#DB2777] border-[#FBCFE8]'
+            }`}
+          >
+            {monthlyLimit === null
+              ? 'Unlimited · Gold'
+              : `${usageCount} / ${monthlyLimit} used this mo`}
+          </span>
+        </div>
       </div>
+
+      {limitHit && monthlyLimit !== null && (
+        <div
+          role="alert"
+          className="mt-3 rounded-2xl bg-[#FEF3C7] p-3 border border-[#FDE68A] space-y-2"
+        >
+          <p className="text-xs font-extrabold text-[#92400E]">
+            Monthly limit reached ({monthlyLimit}/{monthlyLimit}) · Resets on the 1st
+          </p>
+          {upgradeUrl && (
+            <a
+              href={upgradeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-full min-h-[40px] items-center justify-center rounded-xl bg-[#15803D] px-3 text-xs font-bold text-white"
+            >
+              Upgrade on WhatsApp
+            </a>
+          )}
+        </div>
+      )}
 
       <div className="mt-3">
         <label htmlFor="status-offer" className="block text-sm font-semibold text-[#1F2937] mb-1">
@@ -390,7 +466,7 @@ export function StatusCard({ config, shopId = null, shopSlug = '' }: StatusCardP
 
           <button
             type="button"
-            onClick={handleDownload}
+            onClick={() => void handleDownload()}
             disabled={!previewUrl || rendering}
             className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#EFE9DF] px-3 py-3 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9] disabled:opacity-50"
           >

@@ -402,33 +402,65 @@ export function App() {
             </ol>
           </section>
 
-          {/* Clear Pricing */}
+          {/* Clear Pricing — Basic / Premium / Gold */}
           <section className="rounded-3xl bg-white p-5 shadow-sm border border-[#E6DFD3] space-y-3">
             <div className="text-center">
-              <h2 className="text-base font-extrabold text-[#1F2937]">Simple One-Time Pricing</h2>
-              <p className="text-xs text-[#57534E]">No monthly fees. No commission on orders.</p>
+              <h2 className="text-base font-extrabold text-[#1F2937]">Simple Plans &amp; Pricing</h2>
+              <p className="text-xs text-[#57534E]">
+                6-month intro pricing, then renew every 3 months. Zero commission on orders.
+              </p>
             </div>
             <div className="grid grid-cols-1 gap-2.5">
-              <div className="flex items-center justify-between rounded-2xl bg-[#FAF7F2] px-4 py-3 border border-[#E6DFD3]">
-                <div>
-                  <p className="text-sm font-extrabold text-[#1F2937]">Free</p>
-                  <p className="text-xs text-[#57534E]">Up to 4 products</p>
+              <div className="rounded-2xl bg-[#FAF7F2] px-4 py-3.5 border border-[#E6DFD3] space-y-1.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-sm font-extrabold text-[#1F2937]">Basic</p>
+                  <p className="text-right">
+                    <span className="text-sm font-extrabold text-[#15803D]">₹99</span>
+                    <span className="text-[11px] font-semibold text-[#57534E]"> / 6 mo</span>
+                  </p>
                 </div>
-                <span className="text-sm font-extrabold text-[#15803D]">₹0</span>
+                <p className="text-[11px] font-medium text-[#57534E]">
+                  Then ₹99 / 3 months · Up to 4 products · 10 Status cards/mo · 10 Order Kits/mo ·
+                  15 Ask MyShop questions/mo
+                </p>
               </div>
-              <div className="flex items-center justify-between rounded-2xl bg-[#ECFDF5] px-4 py-3 border border-[#BBF7D0]">
-                <div>
-                  <p className="text-sm font-extrabold text-[#1F2937]">Starter Kit</p>
-                  <p className="text-xs text-[#57534E]">Up to 15 products + Order Kit</p>
+
+              <div className="rounded-2xl bg-[#F8FAFC] px-4 py-3.5 border-2 border-[#94A3B8] space-y-1.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#1F2937]">
+                    <span>Premium</span>
+                    <span className="rounded-full bg-[#E2E8F0] px-2 py-0.5 text-[10px] font-bold text-[#334155]">
+                      Silver Badge
+                    </span>
+                  </p>
+                  <p className="text-right">
+                    <span className="text-sm font-extrabold text-[#15803D]">₹199</span>
+                    <span className="text-[11px] font-semibold text-[#57534E]"> / 6 mo</span>
+                  </p>
                 </div>
-                <span className="text-sm font-extrabold text-[#15803D]">₹499</span>
+                <p className="text-[11px] font-medium text-[#57534E]">
+                  Then ₹199 / 3 months · Up to 8 products · 20 Status cards/mo · 30 Order Kits/mo ·
+                  60 Ask MyShop questions/mo · Personalized Shop DP
+                </p>
               </div>
-              <div className="flex items-center justify-between rounded-2xl bg-[#FAF7F2] px-4 py-3 border border-[#E6DFD3]">
-                <div>
-                  <p className="text-sm font-extrabold text-[#1F2937]">Complete Kit</p>
-                  <p className="text-xs text-[#57534E]">Up to 25 products + Order Kit</p>
+
+              <div className="rounded-2xl bg-[#FFFBEB] px-4 py-3.5 border-2 border-[#F59E0B] space-y-1.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#1F2937]">
+                    <span>Gold</span>
+                    <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#92400E] border border-[#FCD34D]">
+                      Gold Badge
+                    </span>
+                  </p>
+                  <p className="text-right">
+                    <span className="text-sm font-extrabold text-[#B45309]">₹499</span>
+                    <span className="text-[11px] font-semibold text-[#57534E]"> / 6 mo</span>
+                  </p>
                 </div>
-                <span className="text-sm font-extrabold text-[#15803D]">₹999</span>
+                <p className="text-[11px] font-medium text-[#57534E]">
+                  Then ₹499 / 3 months · Up to 25 products · Unlimited Status cards, Order Kits &amp;
+                  Ask MyShop · Personalized Shop DP · Verified by Tribal Harvest
+                </p>
               </div>
             </div>
           </section>

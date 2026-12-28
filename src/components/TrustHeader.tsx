@@ -1,4 +1,4 @@
-import { Lock, MapPin, MessageCircle, ShieldCheck, Truck, Wallet } from 'lucide-react';
+import { Award, Lock, MapPin, MessageCircle, ShieldCheck, Truck, Wallet } from 'lucide-react';
 import { ShopConfig } from '../types';
 import { buildWhatsAppUrl } from '../utils/whatsapp';
 import { evaluateShopAvailability } from '../utils/shopTiming';
@@ -22,16 +22,39 @@ export function TrustHeader({ config, shopSlug, onAdminClick, now }: TrustHeader
     <header className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3]">
       <div className="flex items-start gap-3.5">
         <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-[#E7E5E4] border border-[#E6DFD3]">
-          <SafeImage src={config.shop_photo} alt={config.shop_name} kind="shop" />
+          {/* Basic tier uses clean initials avatar; Premium & Gold show Personalized Shop DP */}
+          <SafeImage
+            src={config.plan === 'Free' ? '' : config.shop_photo}
+            alt={config.shop_name}
+            kind="shop"
+          />
         </div>
 
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              {config.is_verified && (
+              {config.verified_by_tribal_harvest && (
+                <div className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-extrabold text-[#15803D] border border-[#86EFAC] shadow-sm">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                  <span>Verified by Tribal Harvest</span>
+                </div>
+              )}
+              {config.plan === 'Gold' && (
+                <div className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-extrabold text-[#92400E] border border-[#F59E0B]">
+                  <Award className="h-3.5 w-3.5 shrink-0 text-[#D97706]" />
+                  <span>Gold Badge</span>
+                </div>
+              )}
+              {config.plan === 'Premium' && (
+                <div className="inline-flex items-center gap-1 rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-[11px] font-extrabold text-[#334155] border border-[#94A3B8]">
+                  <Award className="h-3.5 w-3.5 shrink-0 text-[#64748B]" />
+                  <span>Silver Badge</span>
+                </div>
+              )}
+              {config.is_verified && !config.verified_by_tribal_harvest && (
                 <div className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-xs font-semibold text-[#15803D] border border-[#BBF7D0]">
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                  <span>✅ Verified Seller</span>
+                  <span>Verified Seller</span>
                 </div>
               )}
               {config.fssai_number && (

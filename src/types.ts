@@ -15,20 +15,45 @@ export type PlanTier = 'Free' | 'Premium' | 'Gold';
 
 export const PLAN_LIMITS: Record<PlanTier, number> = {
   Free: 4,
-  Premium: 15,
+  Premium: 8,
   Gold: 25,
 };
 
 export const PLAN_LABELS: Record<PlanTier, string> = {
-  Free: 'Free',
-  Premium: 'Starter Kit (₹499)',
-  Gold: 'Complete Kit (₹999)',
+  Free: 'Basic',
+  Premium: 'Premium',
+  Gold: 'Gold',
 };
 
 export const PLAN_PRICES: Record<PlanTier, string> = {
-  Free: 'Free',
-  Premium: '₹499 one-time',
-  Gold: '₹999 one-time',
+  Free: '₹99 for 6 months (then ₹99 / 3 months)',
+  Premium: '₹199 for 6 months (then ₹199 / 3 months)',
+  Gold: '₹499 for 6 months (then ₹499 / 3 months)',
+};
+
+export interface PlanMonthlyQuotas {
+  /** null means Unlimited */
+  statusCards: number | null;
+  orderKits: number | null;
+  askMyShop: number | null;
+}
+
+export const PLAN_MONTHLY_QUOTAS: Record<PlanTier, PlanMonthlyQuotas> = {
+  Free: {
+    statusCards: 10,
+    orderKits: 10,
+    askMyShop: 15,
+  },
+  Premium: {
+    statusCards: 20,
+    orderKits: 30,
+    askMyShop: 60,
+  },
+  Gold: {
+    statusCards: null,
+    orderKits: null,
+    askMyShop: null,
+  },
 };
 
 export type ShopLifecycleStatus = 'SETUP' | 'LIVE' | 'LOCKED' | 'PAUSED';
@@ -75,6 +100,7 @@ export interface ShopConfig {
   allow_preorder?: boolean;
   preorder_note?: string | null;
   is_verified: boolean;
+  verified_by_tribal_harvest?: boolean;
   village: string;
   invite_code_used: string;
   shop_type: ShopType;

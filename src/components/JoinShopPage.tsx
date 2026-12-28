@@ -881,27 +881,36 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
                   const active = selectedPlan === tier;
                   const limit = PLAN_LIMITS[tier];
                   const label = PLAN_LABELS[tier];
+                  const priceLine =
+                    tier === 'Free'
+                      ? '₹99 for 6 mo (then ₹99 / 3 mo)'
+                      : tier === 'Premium'
+                      ? '₹199 for 6 mo (then ₹199 / 3 mo)'
+                      : '₹499 for 6 mo (then ₹499 / 3 mo)';
                   const desc =
                     tier === 'Free'
-                      ? `${limit} products · ₹0`
+                      ? `Up to ${limit} products · 10 Status/mo · 10 Order Kits/mo · 15 Ask MyShop/mo`
                       : tier === 'Premium'
-                      ? `${limit} products · ₹499 one-time + Order Kit`
-                      : `${limit} products · ₹999 one-time + Order Kit`;
+                      ? `Up to ${limit} products · 20 Status/mo · 30 Order Kits/mo · 60 Ask MyShop/mo · Shop DP · Silver Badge`
+                      : `Up to ${limit} products · Unlimited tools · Shop DP · Gold Badge + Verified by Tribal Harvest`;
                   return (
                     <button
                       key={tier}
                       type="button"
                       onClick={() => setSelectedPlan(tier)}
                       aria-pressed={active}
-                      className={`flex min-h-[52px] items-center justify-between rounded-xl border px-3.5 py-2 text-left transition ${
+                      className={`flex min-h-[56px] items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition ${
                         active
                           ? 'border-[#15803D] bg-[#ECFDF5] ring-2 ring-[#15803D]/20'
                           : 'border-[#DDD5C7] bg-white hover:bg-[#EFE9DF]/60'
                       }`}
                     >
-                      <span>
-                        <span className="block text-sm font-extrabold text-[#1F2937]">{label}</span>
-                        <span className="block text-xs font-medium text-[#57534E]">{desc}</span>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-extrabold text-[#1F2937]">
+                          {label}{' '}
+                          <span className="text-xs font-bold text-[#15803D]">· {priceLine}</span>
+                        </span>
+                        <span className="block text-[11px] font-medium text-[#57534E]">{desc}</span>
                       </span>
                       <span
                         className={`h-4 w-4 shrink-0 rounded-full border-2 ${
@@ -916,9 +925,8 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
               </div>
               {selectedPlan !== 'Free' && (
                 <p className="text-[11px] font-medium text-[#57534E]">
-                  Your shop starts on Free while Hornbill AI Studio confirms your one-time{' '}
-                  {selectedPlan === 'Premium' ? 'Starter Kit (₹499)' : 'Complete Kit (₹999)'}{' '}
-                  upgrade on WhatsApp.
+                  Your shop starts on Basic while Tribal Harvest / Dominion HQ confirms your{' '}
+                  {PLAN_LABELS[selectedPlan]} plan activation on WhatsApp.
                 </p>
               )}
             </div>

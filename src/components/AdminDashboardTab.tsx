@@ -3,12 +3,13 @@ import { Award, MessageCircle, RefreshCw } from 'lucide-react';
 import { getOrdersByShopId } from '../lib/shopService';
 import { DbOrderRecord, ShopItem } from '../types';
 import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
-import { AskMyShopPanel } from './AskMyShopPanel';
+import { PlanTier } from '../types';
 
 interface AdminDashboardTabProps {
   shopId: string | null;
   shopSlug?: string;
   adminPassword?: string;
+  plan?: PlanTier;
   shopName: string;
   shopLocation?: string;
   shopPhoto?: string;
@@ -17,7 +18,8 @@ interface AdminDashboardTabProps {
   closeTime?: string;
   products?: ShopItem[];
   onRestockClick?: () => void;
-  onGoToTab?: (tab: 'orders' | 'order-kit' | 'customers' | 'manage') => void;
+  onOrdersLoaded?: (orders: DbOrderRecord[]) => void;
+  onGoToTab?: (tab: 'orders' | 'order-kit' | 'customers' | 'manage' | 'products' | 'ask') => void;
   donateQrUrl?: string;
   donateUpi?: string;
 }
@@ -62,16 +64,11 @@ function isInPeriod(dateStr: string, period: Period, now: Date): boolean {
 
 export function AdminDashboardTab({
   shopId,
-  shopSlug = '',
   adminPassword = '',
   shopName,
-  shopPhoto = '',
-  shopStatus = 'LIVE',
-  openTime = '',
-  closeTime = '',
   products = [],
   onRestockClick,
-  onGoToTab,
+  onOrdersLoaded,
 }: AdminDashboardTabProps) {
   const [period, setPeriod] = useState<Period>('month');
   const [orders, setOrders] = useState<DbOrderRecord[]>([]);
@@ -89,7 +86,8 @@ export function AdminDashboardTab({
       return;
     }
     setOrders(res.orders);
-  }, [shopId, adminPassword]);
+    onOrdersLoaded?.(res.orders);
+  }, [shopId, adminPassword, onOrdersLoaded]);
 
   useEffect(() => {
     void loadOrders();
@@ -477,19 +475,6 @@ export function AdminDashboardTab({
           </div>
         )}
       </section>
-
-      {/* Built-in Live Intelligence Assistant: Ask MyShop */}
-      <AskMyShopPanel
-        shopName={shopName}
-        shopSlug={shopSlug}
-        shopPhoto={shopPhoto}
-        shopStatus={shopStatus}
-        openTime={openTime}
-        closeTime={closeTime}
-        products={products}
-        orders={orders}
-        onGoToTab={onGoToTab}
-      />
     </div>
   );
 }

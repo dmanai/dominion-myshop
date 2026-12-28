@@ -11,7 +11,10 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { PLAN_LIMITS, ShopConfig } from '../types';
+import { PLAN_LIMITS, PLAN_MONTHLY_QUOTAS, ShopConfig } from '../types';
+import { SUPPORT_WHATSAPP } from '../config/shopConfig';
+import { fetchMonthlyUsage, incrementMonthlyUsage, readLocalUsage } from '../utils/monthlyUsage';
+import { buildWhatsAppUrl } from '../utils/whatsapp';
 import { downloadDataUrl } from '../utils/canvasDraw';
 import {
   ORDER_KIT_THEMES,
@@ -27,6 +30,7 @@ import {
 interface AdminOrderKitTabProps {
   config: ShopConfig;
   shopSlug: string;
+  shopId?: string | null;
 }
 
 async function copyTextSafe(text: string): Promise<boolean> {
@@ -50,13 +54,47 @@ async function copyTextSafe(text: string): Promise<boolean> {
   }
 }
 
-export function AdminOrderKitTab({ config, shopSlug }: AdminOrderKitTabProps) {
+export function AdminOrderKitTab({ config, shopSlug, shopId = null }: AdminOrderKitTabProps) {
   // 4 Simple Controls
   const [upiId, setUpiId] = useState<string>(config.upi_id || '');
   const [upiQrDataUrl, setUpiQrDataUrl] = useState<string>('');
   const [upiQrName, setUpiQrName] = useState<string>('');
   const [themeId, setThemeId] = useState<OrderKitThemeId>('naga-heritage');
   const [showWatermark, setShowWatermark] = useState<boolean>(true);
+  const [usageCount, setUsageCount] = useState<number>(() => readLocalUsage(shopId, 'order_kits'));
+  const [limitHit, setLimitHit] = useState<boolean>(false);
+
+  const monthlyLimit = PLAN_MONTHLY_QUOTAS[config.plan]?.orderKits ?? null;
+
+  useEffect(() => {
+    let active = true;
+    void fetchMonthlyUsage(shopId, 'order_kits').then((c) => {
+      if (active) setUsageCount(c);
+    });
+    return () => {
+      active = false;
+    };
+  }, [shopId]);
+
+  const upgradeUrl = SUPPORT_WHATSAPP
+    ? buildWhatsAppUrl(
+        SUPPORT_WHATSAPP,
+        `Hello Tribal Harvest! I reached my monthly Order Kit limit for ${config.shop_name}${
+          shopSlug ? ` (/shop/${shopSlug})` : ''
+        } and want to upgrade my plan.`
+      )
+    : '';
+
+  const consumeKitQuota = async (): Promise<boolean> => {
+    if (monthlyLimit !== null && usageCount >= monthlyLimit) {
+      setLimitHit(true);
+      return false;
+    }
+    setLimitHit(false);
+    const next = await incrementMonthlyUsage(shopId, 'order_kits');
+    setUsageCount(next);
+    return true;
+  };
 
   // Generated outputs
   const [a4DataUrl, setA4DataUrl] = useState<string>('');
@@ -203,14 +241,16 @@ export function AdminOrderKitTab({ config, shopSlug }: AdminOrderKitTabProps) {
     reader.readAsDataURL(file);
   };
 
-  const handleDownloadA4 = () => {
+  const handleDownloadA4 = async () => {
     if (!a4DataUrl) return;
+    if (!(await consumeKitQuota())) return;
     const suffix = showWatermark ? '-preview' : '';
     downloadDataUrl(a4DataUrl, `${fileSlug}-a4-poster-${themeId}${suffix}.png`);
   };
 
-  const handlePrintA4 = () => {
+  const handlePrintA4 = async () => {
     if (!a4DataUrl) return;
+    if (!(await consumeKitQuota())) return;
     const printWin = window.open('', '_blank', 'width=850,height=1100');
     if (!printWin) {
       window.print();
@@ -237,8 +277,9 @@ export function AdminOrderKitTab({ config, shopSlug }: AdminOrderKitTabProps) {
     printWin.document.close();
   };
 
-  const handleDownloadStatus = () => {
+  const handleDownloadStatus = async () => {
     if (!statusDataUrl) return;
+    if (!(await consumeKitQuota())) return;
     const suffix = showWatermark ? '-preview' : '';
     downloadDataUrl(statusDataUrl, `${fileSlug}-status-card-${themeId}${suffix}.jpg`);
   };
@@ -272,9 +313,24 @@ export function AdminOrderKitTab({ config, shopSlug }: AdminOrderKitTabProps) {
       <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#15803D] border border-[#BBF7D0]">
-              100% Client-Side
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#15803D] border border-[#BBF7D0]">
+                100% Client-Side
+              </span>
+              <span
+                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${
+                  monthlyLimit === null
+                    ? 'bg-[#FEF3C7] text-[#92400E] border-[#F59E0B]'
+                    : usageCount >= monthlyLimit
+                    ? 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]'
+                    : 'bg-[#F5F3FF] text-[#7C3AED] border-[#DDD6FE]'
+                }`}
+              >
+                {monthlyLimit === null
+                  ? 'Unlimited · Gold'
+                  : `${usageCount} / ${monthlyLimit} kits used this mo`}
+              </span>
+            </div>
             <h2 className="mt-1 text-lg font-extrabold text-[#1F2937]">Order Kit Generator</h2>
             <p className="text-xs text-[#57534E]">
               Auto-filled from your shop profile. Ready to print, share &amp; send in minutes.
@@ -290,6 +346,27 @@ export function AdminOrderKitTab({ config, shopSlug }: AdminOrderKitTabProps) {
             <RefreshCw className={`h-4 w-4 ${rendering ? 'animate-spin' : ''}`} />
           </button>
         </div>
+
+        {limitHit && monthlyLimit !== null && (
+          <div
+            role="alert"
+            className="rounded-2xl bg-[#FEF3C7] p-3 border border-[#FDE68A] space-y-2"
+          >
+            <p className="text-xs font-extrabold text-[#92400E]">
+              Monthly limit reached ({monthlyLimit}/{monthlyLimit}) · Resets on the 1st
+            </p>
+            {upgradeUrl && (
+              <a
+                href={upgradeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex w-full min-h-[40px] items-center justify-center rounded-xl bg-[#15803D] px-3 text-xs font-bold text-white"
+              >
+                Upgrade on WhatsApp
+              </a>
+            )}
+          </div>
+        )}
 
         {/* Auto-populated shop snapshot */}
         <div className="flex flex-wrap gap-1.5 rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3] text-[11px] font-bold text-[#57534E]">
@@ -486,7 +563,7 @@ export function AdminOrderKitTab({ config, shopSlug }: AdminOrderKitTabProps) {
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <button
             type="button"
-            onClick={handleDownloadA4}
+            onClick={() => void handleDownloadA4()}
             disabled={!a4DataUrl || rendering}
             className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#166534] disabled:opacity-50"
           >
@@ -496,7 +573,7 @@ export function AdminOrderKitTab({ config, shopSlug }: AdminOrderKitTabProps) {
 
           <button
             type="button"
-            onClick={handlePrintA4}
+            onClick={() => void handlePrintA4()}
             disabled={!a4DataUrl || rendering}
             className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#EFE9DF] px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9] disabled:opacity-50"
           >
@@ -552,7 +629,7 @@ export function AdminOrderKitTab({ config, shopSlug }: AdminOrderKitTabProps) {
 
         <button
           type="button"
-          onClick={handleDownloadStatus}
+          onClick={() => void handleDownloadStatus()}
           disabled={!statusDataUrl || rendering}
           className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#166534] disabled:opacity-50"
         >
