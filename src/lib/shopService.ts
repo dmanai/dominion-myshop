@@ -583,6 +583,75 @@ export async function checkSlugAvailable(
   return { available: !data, error: null };
 }
 
+export interface ApprovedInvitePrefill {
+  code: string;
+  shopName: string;
+  ownerName: string;
+  town: string;
+  /** Normalized Indian WhatsApp number with 91 prefix (e.g. 919862XXXXXX) */
+  whatsapp: string;
+}
+
+/**
+ * Normalizes a 10-digit Indian phone number consistently with the `91` prefix.
+ */
+export function normalizeIndianWhatsApp(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length >= 10) return `91${digits.slice(-10)}`;
+  return digits;
+}
+
+/**
+ * Fetches approved seller details for an active MS-XXXXXX invite code via RPC
+ * so /join can pre-fill shopName, ownerName, town, and whatsapp accurately.
+ */
+export async function lookupApprovedInviteByCode(
+  code: string
+): Promise<{ ok: true; data: ApprovedInvitePrefill } | { ok: false; error: string }> {
+  const cleanCode = code.trim().toUpperCase();
+  if (!cleanCode) return { ok: false, error: 'Invite code is required.' };
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, error: 'Supabase not configured.' };
+  }
+
+  try {
+    const { data, error } = await supabase.rpc('get_invite_request_by_code', {
+      p_code: cleanCode,
+    });
+    if (error || !data || typeof data !== 'object') {
+      return { ok: false, error: error?.message || 'Invite lookup unavailable.' };
+    }
+    const res = data as {
+      ok?: boolean;
+      error?: string;
+      code?: string;
+      shop_name?: string;
+      owner_name?: string;
+      town?: string;
+      whatsapp?: string;
+    };
+    if (!res.ok) {
+      return { ok: false, error: res.error || 'Invalid or used invite code.' };
+    }
+    return {
+      ok: true,
+      data: {
+        code: asString(res.code, cleanCode),
+        shopName: asString(res.shop_name),
+        ownerName: asString(res.owner_name),
+        town: asString(res.town),
+        whatsapp: normalizeIndianWhatsApp(asString(res.whatsapp)),
+      },
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Invite lookup failed.',
+    };
+  }
+}
+
 /**
  * Creates a new Free-plan shop in Supabase `shops` table.
  * Includes anti-clone duplicate phone check & invite code validation.
@@ -610,7 +679,7 @@ export async function createShopInSupabase(params: {
   if (avail.error) return { ok: false, error: avail.error };
   if (!avail.available) return { ok: false, error: 'Taken, try another' };
 
-  const whatsappFull = `91${params.whatsapp10.replace(/\D/g, '').slice(-10)}`;
+  const whatsappFull = normalizeIndianWhatsApp(params.whatsapp10);
 
   // Anti-clone: block same phone creating a 2nd shop without admin approval
   const { data: existingPhone } = await supabase
@@ -641,7 +710,7 @@ export async function createShopInSupabase(params: {
   }
 
   try {
-    const { data: rpcData, error: rpcErr } = await supabase.rpc('create_shop_with_invite', {
+    const baseArgs = {
       p_slug: cleanSlug,
       p_name: params.shopName.trim(),
       p_whatsapp: whatsappFull,
@@ -651,7 +720,20 @@ export async function createShopInSupabase(params: {
       p_shop_type: params.shopType || 'General',
       p_fssai_number: params.fssaiNumber?.trim() || null,
       p_shop_photo: params.shopPhoto?.trim() || null,
+    };
+
+    // Pass seller's chosen password into HQ-only `initial_password` column
+    // (with safe fallback if DB RPC hasn't been updated with the 10th arg yet)
+    let { data: rpcData, error: rpcErr } = await supabase.rpc('create_shop_with_invite', {
+      ...baseArgs,
+      p_initial_password: params.password,
     });
+
+    if (rpcErr && /function.*create_shop_with_invite|p_initial_password/i.test(rpcErr.message)) {
+      const retry = await supabase.rpc('create_shop_with_invite', baseArgs);
+      rpcData = retry.data;
+      rpcErr = retry.error;
+    }
 
     if (rpcErr) {
       return { ok: false, error: rpcErr.message || 'Could not verify invite code or create shop.' };

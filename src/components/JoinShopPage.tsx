@@ -13,6 +13,7 @@ import {
 import {
   checkSlugAvailable,
   createShopInSupabase,
+  lookupApprovedInviteByCode,
   submitInviteRequest,
 } from '../lib/shopService';
 import { PLAN_LABELS, PLAN_LIMITS, PlanTier, ShopType } from '../types';
@@ -69,6 +70,8 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
     }
   });
   const [shopName, setShopName] = useState('');
+  const [ownerName, setOwnerName] = useState('');
+  const [inviteLookupStatus, setInviteLookupStatus] = useState<'idle' | 'loading' | 'prefilled' | 'not_found'>('idle');
   const [shopPhoto, setShopPhoto] = useState('');
   const [photoError, setPhotoError] = useState('');
   const [photoCompressing, setPhotoCompressing] = useState(false);
@@ -113,6 +116,46 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
       setSlug(toSlug(shopName));
     }
   }, [shopName, slugEditedManually]);
+
+  // Automatically fetch & pre-fill approved seller details when a valid MS-XXXXXX code is entered
+  useEffect(() => {
+    const cleanCode = inviteCode.trim().toUpperCase();
+    if (!/^MS-[A-Z0-9]{4,}$/i.test(cleanCode)) {
+      setInviteLookupStatus('idle');
+      return;
+    }
+
+    let active = true;
+    setInviteLookupStatus('loading');
+    const timer = window.setTimeout(() => {
+      void lookupApprovedInviteByCode(cleanCode).then((res) => {
+        if (!active) return;
+        if (!res.ok) {
+          setInviteLookupStatus('not_found');
+          return;
+        }
+        const d = res.data;
+        if (d.shopName) setShopName(d.shopName);
+        if (d.ownerName) setOwnerName(d.ownerName);
+        if (d.town) setVillage(d.town);
+        if (d.whatsapp) {
+          const digits10 = d.whatsapp.replace(/\D/g, '').slice(-10);
+          if (digits10.length === 10) setWhatsapp10(digits10);
+        }
+        if (d.shopName || d.ownerName || d.town || d.whatsapp) {
+          setAppliedUrlCode(d.code || cleanCode);
+          setInviteLookupStatus('prefilled');
+        } else {
+          setInviteLookupStatus('idle');
+        }
+      });
+    }, 300);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [inviteCode]);
 
   useEffect(() => {
     const clean = toSlug(slug);
@@ -216,7 +259,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
       slug: cleanSlug,
       whatsapp10: digits,
       password,
-      ownerName: cleanName,
+      ownerName: ownerName.trim() || cleanName,
       village: village.trim() || 'Chumoukedima',
       shopType,
       fssaiNumber: fssaiNumber.trim(),
@@ -558,7 +601,21 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
                 placeholder="e.g. MS-123456 or TRIBAL-01"
                 className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base font-bold text-[#1F2937]"
               />
-              {appliedUrlCode && (
+              {inviteLookupStatus === 'loading' && (
+                <p className="mt-1.5 text-xs font-medium text-[#57534E]">
+                  Checking invite code…
+                </p>
+              )}
+              {inviteLookupStatus === 'prefilled' && (
+                <div
+                  role="status"
+                  className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-[#ECFDF5] border border-[#BBF7D0] px-3 py-1.5 text-xs font-bold text-[#15803D]"
+                >
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>Approved invite found — details pre-filled</span>
+                </div>
+              )}
+              {appliedUrlCode && inviteLookupStatus !== 'prefilled' && (
                 <div
                   role="status"
                   className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-[#ECFDF5] border border-[#BBF7D0] px-3 py-1.5 text-xs font-bold text-[#15803D]"
@@ -567,6 +624,20 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
                   <span>Code {appliedUrlCode} applied</span>
                 </div>
               )}
+            </div>
+
+            <div>
+              <label htmlFor="join-owner" className="block text-sm font-semibold text-[#1F2937] mb-1">
+                Owner Name
+              </label>
+              <input
+                id="join-owner"
+                type="text"
+                value={ownerName}
+                onChange={(e) => setOwnerName(e.target.value)}
+                placeholder="Seller full name"
+                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
+              />
             </div>
 
             <div>
