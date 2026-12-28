@@ -158,7 +158,9 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
       .eq('slug', cleanSlug)
       .maybeSingle<Record<string, unknown>>();
 
-    if (viewRes.error || !viewRes.data) {
+    if (!viewRes.error && viewRes.data) {
+      shopRow = viewRes.data;
+    } else {
       const tableRes = await supabase
         .from('shops')
         .select(PUBLIC_SHOP_COLUMNS)
@@ -168,19 +170,24 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
       shopError = tableRes.error;
     }
 
-    // Best-effort fetch of platform lifecycle columns (safe if not yet added in Supabase)
+    // Best-effort fetch of optional platform lifecycle columns from shops
+    // (safe if PostgREST returns 400 / missing column — NEVER hides or breaks an active shop)
     if (shopRow && asString(shopRow.id)) {
-      try {
-        const lifeRes = await supabase
-          .from('shops')
-          .select('platform_status, renewal_date, deletion_requested_at, deletion_request_reason')
-          .eq('id', asString(shopRow.id))
-          .maybeSingle<Record<string, unknown>>();
-        if (!lifeRes.error && lifeRes.data) {
-          shopRow = { ...shopRow, ...lifeRes.data };
+      const needsLifecycle =
+        shopRow.platform_status === undefined || shopRow.renewal_date === undefined;
+      if (needsLifecycle) {
+        try {
+          const lifeRes = await supabase
+            .from('shops')
+            .select('platform_status, renewal_date, deletion_requested_at, deletion_request_reason')
+            .eq('id', asString(shopRow.id))
+            .maybeSingle<Record<string, unknown>>();
+          if (!lifeRes.error && lifeRes.data) {
+            shopRow = { ...shopRow, ...lifeRes.data };
+          }
+        } catch {
+          // Columns may not be migrated yet — default safely to 'active'
         }
-      } catch {
-        // Columns may not be migrated yet — default to 'active'
       }
     }
 
