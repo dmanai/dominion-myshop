@@ -60,7 +60,7 @@ async function fetchPublicShop(slug, includeFirstProductImage = false) {
     }
 
     if (!shop) {
-      const tableUrl = `${supabaseUrl}/rest/v1/shops?select=id,slug,name,location,village,shop_photo,status_text,delivery_note,is_active&slug=eq.${encodedSlug}&limit=1`;
+      const tableUrl = `${supabaseUrl}/rest/v1/shops?select=id,slug,name,location,village,shop_photo,status_text,delivery_note,is_active,platform_status&slug=eq.${encodedSlug}&limit=1`;
       const res2 = await fetch(tableUrl, { headers });
       if (res2.ok) {
         const rows2 = await res2.json();
@@ -70,7 +70,19 @@ async function fetchPublicShop(slug, includeFirstProductImage = false) {
           return { status: 'not_found' };
         }
       } else {
-        return { status: 'skip' };
+        // Fallback if platform_status column not yet present on table
+        const tableUrlFallback = `${supabaseUrl}/rest/v1/shops?select=id,slug,name,location,village,shop_photo,status_text,delivery_note,is_active&slug=eq.${encodedSlug}&limit=1`;
+        const res3 = await fetch(tableUrlFallback, { headers });
+        if (res3.ok) {
+          const rows3 = await res3.json();
+          if (Array.isArray(rows3) && rows3.length > 0) {
+            shop = rows3[0];
+          } else {
+            return { status: 'not_found' };
+          }
+        } else {
+          return { status: 'skip' };
+        }
       }
     }
 
@@ -187,7 +199,10 @@ export default async function handler(req, res) {
       meta.jsonLd = null;
 
       const lookup = await fetchPublicShop(slug, false);
-      if (lookup.status === 'not_found') {
+      const platformStatus = String(
+        (lookup.shop && lookup.shop.platform_status) || 'active'
+      ).toLowerCase();
+      if (lookup.status === 'not_found' || platformStatus === 'archived') {
         statusCode = 404;
         meta.title = 'Shop Not Available — MyShop';
         meta.description = 'This shop link is not active right now.';
@@ -199,11 +214,22 @@ export default async function handler(req, res) {
       const slug = decodeURIComponent(shopMatch[1]).toLowerCase();
       meta.canonical = `${SITE_ORIGIN}/shop/${slug}`;
       const lookup = await fetchPublicShop(slug, true);
+      const platformStatus = String(
+        (lookup.shop && lookup.shop.platform_status) || 'active'
+      ).toLowerCase();
 
-      if (lookup.status === 'not_found') {
+      if (lookup.status === 'not_found' || platformStatus === 'archived') {
         statusCode = 404;
         meta.title = 'Shop Not Available — MyShop';
         meta.description = 'This shop link is not active right now. Explore our live demo shop.';
+        meta.robots = 'noindex, nofollow';
+        meta.jsonLd = null;
+      } else if (lookup.status === 'found' && platformStatus === 'paused_billing') {
+        const shop = lookup.shop;
+        const shopName = shop.shop_name || shop.name || slug;
+        meta.title = `${shopName} — Temporarily Unavailable | MyShop`;
+        meta.description =
+          'This shop is temporarily unavailable. Please check back later or contact the seller directly.';
         meta.robots = 'noindex, nofollow';
         meta.jsonLd = null;
       } else if (lookup.status === 'found') {

@@ -561,7 +561,7 @@ export function App() {
     );
   }
 
-  if (notFoundSlug) {
+  if (notFoundSlug || config.platform_status === 'archived') {
     return (
       <div className="min-h-screen bg-[#FAF7F2] flex items-center justify-center px-4 py-8">
         <div className="max-w-[460px] w-full rounded-3xl bg-white p-6 text-center shadow-sm border border-[#E6DFD3] space-y-4">
@@ -592,6 +592,47 @@ export function App() {
             onProfileClick={() => navigateTo('/join')}
           />
         </div>
+      </div>
+    );
+  }
+
+  // Polite, neutral storefront screen when platform_status === 'paused_billing'
+  // (NEVER display "non-payment" or "unpaid" to public buyers)
+  if (route.mode === 'shop' && config.platform_status === 'paused_billing') {
+    return (
+      <div className="min-h-screen bg-[#FAF7F2] text-[#1F2937] flex flex-col px-4 py-8 overflow-x-hidden">
+        <BrandBar onHomeClick={() => navigateTo('/')} />
+        <main className="mx-auto my-auto w-full max-w-[460px] space-y-4">
+          <section className="rounded-3xl bg-white p-6 text-center shadow-sm border border-[#E6DFD3] space-y-4">
+            <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EFE9DF] text-[#57534E] border border-[#DDD5C7]">
+              <Store className="h-7 w-7" />
+            </div>
+            <h1 className="text-2xl font-extrabold text-[#1F2937] break-words">
+              {config.shop_name || 'This Shop'}
+            </h1>
+            <p className="text-sm text-[#57534E] leading-relaxed">
+              This shop is temporarily unavailable. Please check back later or contact the seller
+              directly.
+            </p>
+            <a
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/');
+              }}
+              className="inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#EFE9DF] px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
+            >
+              Back to MyShop
+            </a>
+          </section>
+          <SiteFooter
+            onJoinClick={() => navigateTo('/join')}
+            onTermsClick={() => navigateTo('/terms')}
+            adminHref={adminPath}
+            onAdminClick={() => navigateTo(adminPath)}
+            onProfileClick={() => navigateTo(`${adminPath}?tab=profile`)}
+          />
+        </main>
       </div>
     );
   }

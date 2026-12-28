@@ -598,6 +598,41 @@ export function AdminPanel({
           </span>
         </button>
 
+        {draft.platform_status === 'paused_billing' && (
+          <div
+            role="alert"
+            className="mt-3 rounded-2xl bg-[#FEF3C7] p-3.5 border-2 border-[#F59E0B] space-y-2.5"
+          >
+            <p className="text-sm font-extrabold text-[#92400E]">
+              Your shop is currently paused due to pending payment or renewal.
+            </p>
+            <p className="text-xs font-medium text-[#B45309]">
+              Customers currently see a neutral &ldquo;temporarily unavailable&rdquo; screen. Renew
+              now to bring your shop back live.
+            </p>
+            {SUPPORT_WHATSAPP ? (
+              <a
+                href={buildWhatsAppUrl(
+                  SUPPORT_WHATSAPP,
+                  `Hello! I would like to renew my MyShop plan for ${draft.shop_name}${
+                    shopSlug ? ` (/shop/${shopSlug})` : ''
+                  }.`
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#B45309] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#92400E]"
+              >
+                <MessageCircle className="h-4 w-4 shrink-0" />
+                <span>Renew on WhatsApp</span>
+              </a>
+            ) : (
+              <p className="text-xs font-bold text-[#92400E]">
+                Contact Dominion HQ support to renew your shop plan.
+              </p>
+            )}
+          </div>
+        )}
+
         {shopSlug && (
           <div className="mt-3 pt-3 border-t border-[#EFE9DF] space-y-2.5">
             {/* Big Owner Lock Toggle & Compact Lock Panel */}
@@ -1861,6 +1896,21 @@ export function AdminPanel({
           shopWhatsapp={draft.whatsapp_number || config.whatsapp_number}
           shopVillage={draft.village || config.village}
           shopLocation={draft.town || config.town}
+          plan={effectivePlan}
+          renewalDate={draft.renewal_date ?? config.renewal_date ?? null}
+          deletionRequestedAt={
+            draft.deletion_requested_at ?? config.deletion_requested_at ?? null
+          }
+          deletionRequestReason={
+            draft.deletion_request_reason ?? config.deletion_request_reason ?? null
+          }
+          onDeletionRequested={(requestedAt, reason) =>
+            setDraft((prev) => ({
+              ...prev,
+              deletion_requested_at: requestedAt,
+              deletion_request_reason: reason || null,
+            }))
+          }
           passwordHash={passwordHash}
           sessionMinutes={sessionMinutes}
           onSessionMinutesChange={handleSessionMinutesChange}

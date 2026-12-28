@@ -32,6 +32,7 @@ export const PLAN_PRICES: Record<PlanTier, string> = {
 };
 
 export type ShopLifecycleStatus = 'SETUP' | 'LIVE' | 'LOCKED' | 'PAUSED';
+export type PlatformStatus = 'active' | 'paused_billing' | 'archived';
 export type ShopType = 'Food' | 'General' | 'Craft' | 'Farm' | 'Bakery';
 
 export interface ShopConfig {
@@ -60,6 +61,10 @@ export interface ShopConfig {
   donate_qr_url: string;
   donate_upi: string;
   shop_status: ShopLifecycleStatus;
+  platform_status?: PlatformStatus;
+  renewal_date?: string | null;
+  deletion_requested_at?: string | null;
+  deletion_request_reason?: string | null;
   open_time: string;
   close_time: string;
   closed_days: string[];

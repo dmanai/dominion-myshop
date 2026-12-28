@@ -6,6 +6,7 @@ import {
   OrderItemSummary,
   PLAN_LIMITS,
   PlanTier,
+  PlatformStatus,
   ShopConfig,
   ShopItem,
   ShopLifecycleStatus,
@@ -157,9 +158,7 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
       .eq('slug', cleanSlug)
       .maybeSingle<Record<string, unknown>>();
 
-    if (!viewRes.error && viewRes.data) {
-      shopRow = viewRes.data;
-    } else {
+    if (viewRes.error || !viewRes.data) {
       const tableRes = await supabase
         .from('shops')
         .select(PUBLIC_SHOP_COLUMNS)
@@ -167,6 +166,22 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
         .maybeSingle<Record<string, unknown>>();
       shopRow = tableRes.data;
       shopError = tableRes.error;
+    }
+
+    // Best-effort fetch of platform lifecycle columns (safe if not yet added in Supabase)
+    if (shopRow && asString(shopRow.id)) {
+      try {
+        const lifeRes = await supabase
+          .from('shops')
+          .select('platform_status, renewal_date, deletion_requested_at, deletion_request_reason')
+          .eq('id', asString(shopRow.id))
+          .maybeSingle<Record<string, unknown>>();
+        if (!lifeRes.error && lifeRes.data) {
+          shopRow = { ...shopRow, ...lifeRes.data };
+        }
+      } catch {
+        // Columns may not be migrated yet — default to 'active'
+      }
     }
 
     if (shopError) {
@@ -253,6 +268,25 @@ export async function getShopBySlug(slug: string): Promise<ShopFetchResponse> {
       )
         ? asString(shopRow.shop_status).toUpperCase()
         : 'LIVE') as ShopLifecycleStatus,
+      platform_status: (['active', 'paused_billing', 'archived'].includes(
+        asString(shopRow.platform_status).toLowerCase()
+      )
+        ? asString(shopRow.platform_status).toLowerCase()
+        : 'active') as PlatformStatus,
+      renewal_date:
+        typeof shopRow.renewal_date === 'string' && shopRow.renewal_date.trim()
+          ? shopRow.renewal_date
+          : null,
+      deletion_requested_at:
+        typeof shopRow.deletion_requested_at === 'string' &&
+        shopRow.deletion_requested_at.trim()
+          ? shopRow.deletion_requested_at
+          : null,
+      deletion_request_reason:
+        typeof shopRow.deletion_request_reason === 'string' &&
+        shopRow.deletion_request_reason.trim()
+          ? shopRow.deletion_request_reason
+          : null,
       open_time: asString(shopRow.open_time) || '09:00',
       close_time: asString(shopRow.close_time) || '20:00',
       closed_days: Array.isArray(shopRow.closed_days)
@@ -1096,6 +1130,50 @@ export interface OwnerProfileData {
 /**
  * ADMIN-ONLY fetch: Sensitive owner/bank/GST/licence fields are NEVER loaded by the customer storefront.
  */
+/**
+ * Submits a seller-initiated shop deletion request via `request_shop_deletion` RPC.
+ * Verifies the shop admin password and sets `deletion_requested_at` + optional reason
+ * without hard-deleting the shop.
+ */
+export async function requestShopDeletion(
+  shopId: string,
+  adminPassword: string,
+  reason?: string
+): Promise<{ ok: true; requestedAt: string } | { ok: false; error: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, error: 'Unable to submit request right now. Please try again.' };
+  }
+  if (!adminPassword.trim()) {
+    return { ok: false, error: 'Please enter your admin password to confirm.' };
+  }
+
+  try {
+    const { data, error } = await supabase.rpc('request_shop_deletion', {
+      p_shop_id: shopId,
+      p_password: adminPassword,
+      p_reason: (reason || '').trim() || null,
+    });
+
+    if (error) {
+      console.error('[Supabase] request_shop_deletion error:', error);
+      return { ok: false, error: 'Unable to submit request right now. Please contact support.' };
+    }
+
+    const res = data as { ok?: boolean; error?: string; deletion_requested_at?: string } | null;
+    if (!res?.ok) {
+      return { ok: false, error: res?.error || 'Could not submit deletion request.' };
+    }
+
+    return {
+      ok: true,
+      requestedAt: res.deletion_requested_at || new Date().toISOString(),
+    };
+  } catch (err) {
+    console.error('[Supabase] request_shop_deletion unexpected error:', err);
+    return { ok: false, error: 'Unable to submit request right now. Please try again.' };
+  }
+}
+
 export async function getOwnerProfile(
   shopId: string
 ): Promise<{ ok: true; profile: OwnerProfileData } | { ok: false; error: string }> {

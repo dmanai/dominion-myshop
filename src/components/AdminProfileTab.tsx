@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Eye,
   EyeOff,
   FileText,
@@ -8,6 +10,7 @@ import {
   Lock,
   MessageCircle,
   Save,
+  Trash2,
   Upload,
   User,
 } from 'lucide-react';
@@ -15,8 +18,10 @@ import {
   OwnerProfileData,
   changeShopPassword,
   getOwnerProfile,
+  requestShopDeletion,
   saveOwnerProfileSection,
 } from '../lib/shopService';
+import { PLAN_LABELS, PlanTier } from '../types';
 import { ADMIN_WHATSAPP } from '../config/shopConfig';
 import { buildWhatsAppUrl } from '../utils/whatsapp';
 import { processImageUpload } from '../utils/imageRule';
@@ -30,6 +35,11 @@ interface AdminProfileTabProps {
   shopWhatsapp: string;
   shopVillage?: string;
   shopLocation?: string;
+  plan?: PlanTier;
+  renewalDate?: string | null;
+  deletionRequestedAt?: string | null;
+  deletionRequestReason?: string | null;
+  onDeletionRequested?: (requestedAt: string, reason: string) => void;
   passwordHash: string | null;
   sessionMinutes: number;
   onSessionMinutesChange: (mins: number) => void;
@@ -66,6 +76,11 @@ export function AdminProfileTab({
   shopWhatsapp,
   shopVillage = '',
   shopLocation = '',
+  plan = 'Free',
+  renewalDate = null,
+  deletionRequestedAt = null,
+  deletionRequestReason = null,
+  onDeletionRequested,
   passwordHash,
   sessionMinutes,
   onSessionMinutesChange,
@@ -91,6 +106,14 @@ export function AdminProfileTab({
   const [showPass, setShowPass] = useState(false);
   const [showForgot, setShowForgot] = useState(false);
   const [forgotPhone, setForgotPhone] = useState('');
+
+  // Close / Delete Shop request state
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePass, setDeletePass] = useState('');
+  const [deleteReason, setDeleteReason] = useState(deletionRequestReason || '');
+  const [deleteSubmitting, setDeleteSubmitting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const [localRequestedAt, setLocalRequestedAt] = useState<string | null>(deletionRequestedAt);
 
   const loadProfile = useCallback(async () => {
     if (!shopId) return;
@@ -242,6 +265,29 @@ export function AdminProfileTab({
           Loading profile...
         </p>
       )}
+
+      {/* Plan Tier & Renewal Date */}
+      <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-2.5">
+        <h2 className="text-base font-extrabold text-[#1F2937]">Plan &amp; Renewal</h2>
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="rounded-2xl bg-[#ECFDF5] p-3 border border-[#BBF7D0]">
+            <p className="text-[11px] font-semibold text-[#57534E]">Current Plan</p>
+            <p className="text-sm font-extrabold text-[#15803D]">{PLAN_LABELS[plan] || plan}</p>
+          </div>
+          <div className="rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3]">
+            <p className="text-[11px] font-semibold text-[#57534E]">Renewal Date</p>
+            <p className="text-sm font-extrabold text-[#1F2937]">
+              {renewalDate
+                ? new Date(renewalDate).toLocaleDateString('en-IN', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                  })
+                : 'No renewal due'}
+            </p>
+          </div>
+        </div>
+      </section>
 
       {/* A) Shop Owner Details */}
       <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-3">
@@ -638,6 +684,118 @@ export function AdminProfileTab({
         >
           <span>🔒 Logout All Devices</span>
         </button>
+      </section>
+
+      {/* G) Collapsible Close or Delete Shop */}
+      <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#FECACA] space-y-3">
+        <button
+          type="button"
+          aria-expanded={deleteOpen}
+          onClick={() => setDeleteOpen((o) => !o)}
+          className="flex w-full min-h-[48px] items-center justify-between gap-2 text-left"
+        >
+          <span className="inline-flex items-center gap-2 text-sm font-extrabold text-[#991B1B]">
+            <Trash2 className="h-4 w-4 shrink-0" />
+            <span>Close or Delete Shop</span>
+          </span>
+          {deleteOpen ? (
+            <ChevronUp className="h-4 w-4 text-[#991B1B]" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-[#991B1B]" />
+          )}
+        </button>
+
+        {localRequestedAt ? (
+          <div
+            role="status"
+            className="rounded-2xl bg-[#FEF3C7] p-3.5 border border-[#FDE68A] space-y-1"
+          >
+            <p className="text-sm font-extrabold text-[#92400E]">
+              Deletion request sent to Dominion HQ Admin
+            </p>
+            <p className="text-xs text-[#B45309]">
+              Requested on{' '}
+              {new Date(localRequestedAt).toLocaleDateString('en-IN', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+              })}
+              . Your shop will not be permanently deleted until HQ reviews the request.
+            </p>
+          </div>
+        ) : (
+          deleteOpen && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!shopId) return;
+                setDeleteError('');
+                if (!deletePass.trim()) {
+                  setDeleteError('Please enter your admin password to confirm.');
+                  return;
+                }
+                setDeleteSubmitting(true);
+                const res = await requestShopDeletion(shopId, deletePass, deleteReason);
+                setDeleteSubmitting(false);
+                if (!res.ok) {
+                  setDeleteError(res.error);
+                  return;
+                }
+                setLocalRequestedAt(res.requestedAt);
+                setDeletePass('');
+                onDeletionRequested?.(res.requestedAt, deleteReason.trim());
+              }}
+              className="space-y-2.5 pt-1 border-t border-[#FECACA]"
+            >
+              <p className="text-xs text-[#57534E] leading-relaxed">
+                This submits a deletion request to Dominion HQ Admin. Your shop is{' '}
+                <strong>not</strong> permanently deleted immediately.
+              </p>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#57534E] mb-1">
+                  Admin Password (required)
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={deletePass}
+                  onChange={(e) => setDeletePass(e.target.value)}
+                  placeholder="Enter your admin password"
+                  className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#57534E] mb-1">
+                  Reason (optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={deleteReason}
+                  onChange={(e) => setDeleteReason(e.target.value)}
+                  placeholder="Why are you closing this shop?"
+                  className="w-full rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 py-2 text-base text-[#1F2937]"
+                />
+              </div>
+
+              {deleteError && (
+                <p role="alert" className="text-xs font-bold text-[#991B1B]">
+                  {deleteError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={deleteSubmitting}
+                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#991B1B] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#7F1D1D] disabled:opacity-60"
+              >
+                <Trash2 className="h-4 w-4 shrink-0" />
+                <span>{deleteSubmitting ? 'Submitting...' : 'Request Shop Deletion'}</span>
+              </button>
+            </form>
+          )
+        )}
       </section>
     </div>
   );
