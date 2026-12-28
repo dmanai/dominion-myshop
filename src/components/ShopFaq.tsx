@@ -15,6 +15,7 @@ interface FaqItem {
 }
 
 export function ShopFaq({ config, onTrackClick }: ShopFaqProps) {
+  const [sectionOpen, setSectionOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
   const phoneDigits = sanitizePhoneDigits(config.whatsapp_number);
@@ -143,46 +144,58 @@ export function ShopFaq({ config, onTrackClick }: ShopFaqProps) {
   return (
     <section
       aria-labelledby="faq-heading"
-      className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-2.5"
+      className="rounded-3xl bg-white p-3.5 shadow-sm border border-[#E6DFD3]"
     >
-      <h2 id="faq-heading" className="text-base font-extrabold text-[#1F2937] px-0.5">
-        ❓ Frequently Asked Questions
-      </h2>
+      <button
+        type="button"
+        aria-expanded={sectionOpen}
+        onClick={() => setSectionOpen((prev) => !prev)}
+        className="flex w-full min-h-[48px] items-center justify-between gap-2 px-1 text-left transition"
+      >
+        <span id="faq-heading" className="text-sm font-extrabold text-[#1F2937]">
+          Need Help? Frequently Asked Questions
+        </span>
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#EFE9DF] text-[#15803D] border border-[#DDD5C7]">
+          {sectionOpen ? <Minus className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+        </span>
+      </button>
 
-      <div className="space-y-2">
-        {items.map((item) => {
-          const isOpen = openId === item.id;
-          return (
-            <div
-              key={item.id}
-              className="rounded-2xl bg-[#FAF7F2] border border-[#E6DFD3] overflow-hidden"
-            >
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                onClick={() => setOpenId(isOpen ? null : item.id)}
-                className="flex w-full min-h-[48px] items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm font-bold text-[#1F2937] transition"
-              >
-                <span>{item.q}</span>
-                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EFE9DF] text-[#15803D] border border-[#DDD5C7]">
-                  {isOpen ? <Minus className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-                </span>
-              </button>
+      {sectionOpen && (
+        <div className="mt-2.5 space-y-2">
+          {items.map((item) => {
+            const isOpen = openId === item.id;
+            return (
               <div
-                className={`grid transition-all duration-200 ease-in-out ${
-                  isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
-                }`}
+                key={item.id}
+                className="rounded-2xl bg-[#FAF7F2] border border-[#E6DFD3] overflow-hidden"
               >
-                <div className="overflow-hidden">
-                  <div className="px-3.5 pb-3.5 text-xs leading-relaxed text-[#57534E]">
-                    {item.content}
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpenId(isOpen ? null : item.id)}
+                  className="flex w-full min-h-[48px] items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm font-bold text-[#1F2937] transition"
+                >
+                  <span>{item.q}</span>
+                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EFE9DF] text-[#15803D] border border-[#DDD5C7]">
+                    {isOpen ? <Minus className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                  </span>
+                </button>
+                <div
+                  className={`grid transition-all duration-200 ease-in-out ${
+                    isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    <div className="px-3.5 pb-3.5 text-xs leading-relaxed text-[#57534E]">
+                      {item.content}
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

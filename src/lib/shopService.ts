@@ -906,45 +906,75 @@ export async function getOrdersByBuyerPhone(
 }
 
 /**
- * Fetches all orders for a specific shop, newest first (Seller Admin Orders tab).
+ * Fetches all orders for a specific shop, newest first (Seller Admin Dashboard / Orders / CRM).
+ * Calls the SECURITY DEFINER RPC `get_shop_orders_admin` which verifies the shop admin
+ * password and keeps direct anon SELECT on `public.orders` revoked.
  */
 export async function getOrdersByShopId(
-  shopId: string
+  shopId: string,
+  adminPassword?: string
 ): Promise<{ ok: true; orders: DbOrderRecord[] } | { ok: false; error: string }> {
+  const friendlyError = 'Unable to load orders right now. Please tap Refresh or log in again.';
   if (!isSupabaseConfigured || !supabase) {
-    return { ok: false, error: 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.' };
+    return { ok: false, error: friendlyError };
   }
 
-  const { data, error } = await supabase
-    .from('orders')
-    .select('*')
-    .eq('shop_id', shopId)
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    console.error('[Supabase] Error fetching shop orders:', error);
-    return { ok: false, error: error.message };
+  if (!adminPassword || !adminPassword.trim()) {
+    return { ok: false, error: friendlyError };
   }
 
-  const rows = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
-  return { ok: true, orders: rows.map((row) => mapOrderRow(row)) };
+  try {
+    const { data, error } = await supabase.rpc('get_shop_orders_admin', {
+      p_shop_id: shopId,
+      p_password: adminPassword,
+    });
+
+    if (error) {
+      console.error('[Supabase] Error fetching shop orders via RPC:', error);
+      return { ok: false, error: friendlyError };
+    }
+
+    const rows = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+    return { ok: true, orders: rows.map((row) => mapOrderRow(row)) };
+  } catch (err) {
+    console.error('[Supabase] Unexpected error fetching shop orders:', err);
+    return { ok: false, error: friendlyError };
+  }
 }
 
 /**
- * Updates an order status immediately in Supabase.
+ * Updates an order status in Supabase via secure admin RPC when credential is provided,
+ * with calm user-friendly error handling.
  */
 export async function updateOrderStatusInSupabase(
   orderId: string,
-  status: BuyerOrderStatus
+  status: BuyerOrderStatus,
+  shopId?: string | null,
+  adminPassword?: string
 ): Promise<{ error: string | null }> {
+  const friendlyError = 'Unable to update order status right now. Please tap Refresh or log in again.';
   if (!isSupabaseConfigured || !supabase) {
-    return { error: 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.' };
+    return { error: friendlyError };
+  }
+
+  if (shopId && adminPassword) {
+    const { error } = await supabase.rpc('update_order_status_admin', {
+      p_shop_id: shopId,
+      p_password: adminPassword,
+      p_order_id: orderId,
+      p_status: status,
+    });
+    if (error) {
+      console.error('[Supabase] Error updating order status via RPC:', error);
+      return { error: friendlyError };
+    }
+    return { error: null };
   }
 
   const { error } = await supabase.from('orders').update({ status }).eq('id', orderId);
   if (error) {
     console.error('[Supabase] Error updating order status:', error);
-    return { error: error.message };
+    return { error: friendlyError };
   }
   return { error: null };
 }

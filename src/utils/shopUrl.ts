@@ -13,4 +13,5 @@ export function buildDynamicShopUrl(shopSlug: string): string {
   return `${FALLBACK_ORIGIN}/shop/${cleanSlug}`;
 }
 
-export const FOOTER_COPYRIGHT = '© 2026 Hornbill AI Studio · Nagaland';
+export const FOOTER_COPYRIGHT =
+  '© 2026 Dominion Core OS - Tribal Harvest Initiative. All rights reserved.';

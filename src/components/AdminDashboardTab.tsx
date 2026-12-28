@@ -3,14 +3,21 @@ import { Award, MessageCircle, RefreshCw } from 'lucide-react';
 import { getOrdersByShopId } from '../lib/shopService';
 import { DbOrderRecord, ShopItem } from '../types';
 import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
-import { DonateCard } from './DonateCard';
+import { AskMyShopPanel } from './AskMyShopPanel';
 
 interface AdminDashboardTabProps {
   shopId: string | null;
+  shopSlug?: string;
+  adminPassword?: string;
   shopName: string;
   shopLocation?: string;
+  shopPhoto?: string;
+  shopStatus?: string;
+  openTime?: string;
+  closeTime?: string;
   products?: ShopItem[];
   onRestockClick?: () => void;
+  onGoToTab?: (tab: 'orders' | 'order-kit' | 'customers' | 'manage') => void;
   donateQrUrl?: string;
   donateUpi?: string;
 }
@@ -55,31 +62,34 @@ function isInPeriod(dateStr: string, period: Period, now: Date): boolean {
 
 export function AdminDashboardTab({
   shopId,
+  shopSlug = '',
+  adminPassword = '',
   shopName,
-  shopLocation = '',
+  shopPhoto = '',
+  shopStatus = 'LIVE',
+  openTime = '',
+  closeTime = '',
   products = [],
   onRestockClick,
-  donateQrUrl = '',
-  donateUpi = '',
+  onGoToTab,
 }: AdminDashboardTabProps) {
   const [period, setPeriod] = useState<Period>('month');
   const [orders, setOrders] = useState<DbOrderRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [metaToast, setMetaToast] = useState('');
 
   const loadOrders = useCallback(async () => {
     if (!shopId) return;
     setLoading(true);
     setError('');
-    const res = await getOrdersByShopId(shopId);
+    const res = await getOrdersByShopId(shopId, adminPassword);
     setLoading(false);
     if (!res.ok) {
       setError(res.error);
       return;
     }
     setOrders(res.orders);
-  }, [shopId]);
+  }, [shopId, adminPassword]);
 
   useEffect(() => {
     void loadOrders();
@@ -233,31 +243,6 @@ export function AdminDashboardTab({
     { id: 'year', label: 'This Year' },
   ];
 
-  const handleAskMetaAi = async () => {
-    const todayOrdersList = orders.filter((o) => isInPeriod(o.created_at, 'today', now));
-    const todaySales = todayOrdersList
-      .filter((o) => o.status !== 'Cancelled')
-      .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
-    const todayPending = todayOrdersList.filter(
-      (o) => o.status === 'Pending' || o.status === 'Pending-Callback'
-    ).length;
-
-    const prompt = `I run ${shopName} in ${shopLocation || 'Nagaland'}. Today sales ₹${todaySales}, Orders ${todayOrdersList.length}, Pending ${todayPending}. Give me 3 tips to increase sales today in simple English.`;
-    try {
-      await navigator.clipboard.writeText(prompt);
-    } catch {
-      const el = document.createElement('textarea');
-      el.value = prompt;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
-    }
-    window.open('https://www.meta.ai/', '_blank', 'noopener,noreferrer');
-    setMetaToast('Copied for Meta AI - Paste in Meta AI chat.');
-    window.setTimeout(() => setMetaToast(''), 4000);
-  };
-
   const lowStockItems = useMemo(
     () =>
       products.filter((p) => {
@@ -309,19 +294,6 @@ export function AdminDashboardTab({
             <span>Refresh</span>
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => void handleAskMetaAi()}
-          className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#EFE9DF] px-4 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
-        >
-          <span>✨ Ask Meta AI</span>
-        </button>
-        {metaToast && (
-          <p className="rounded-xl bg-[#ECFDF5] px-3 py-2 text-xs font-bold text-[#15803D] border border-[#BBF7D0]">
-            {metaToast}
-          </p>
-        )}
 
         {/* Period Tabs */}
         <div className="grid grid-cols-4 gap-1.5 rounded-2xl bg-[#EFE9DF] p-1 border border-[#E6DFD3]">
@@ -506,7 +478,18 @@ export function AdminDashboardTab({
         )}
       </section>
 
-      <DonateCard qrUrl={donateQrUrl} upiId={donateUpi} />
+      {/* Built-in Live Intelligence Assistant: Ask MyShop */}
+      <AskMyShopPanel
+        shopName={shopName}
+        shopSlug={shopSlug}
+        shopPhoto={shopPhoto}
+        shopStatus={shopStatus}
+        openTime={openTime}
+        closeTime={closeTime}
+        products={products}
+        orders={orders}
+        onGoToTab={onGoToTab}
+      />
     </div>
   );
 }

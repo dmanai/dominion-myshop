@@ -18,6 +18,7 @@ import { OrderSlip, OrderSlipOverride } from './OrderSlip';
 
 interface AdminOrdersTabProps {
   shopId: string | null;
+  adminPassword?: string;
   shopName: string;
   config: ShopConfig;
   slipData: OrderSlipData;
@@ -47,6 +48,7 @@ function toIndianWaNumber(rawPhone: string): string {
 
 export function AdminOrdersTab({
   shopId,
+  adminPassword = '',
   shopName,
   config,
   slipData,
@@ -127,14 +129,14 @@ export function AdminOrdersTab({
     if (!shopId) return;
     setLoading(true);
     setError('');
-    const res = await getOrdersByShopId(shopId);
+    const res = await getOrdersByShopId(shopId, adminPassword);
     setLoading(false);
     if (!res.ok) {
       setError(res.error);
       return;
     }
     setOrders(res.orders);
-  }, [shopId]);
+  }, [shopId, adminPassword]);
 
   useEffect(() => {
     void loadOrders();
@@ -143,7 +145,12 @@ export function AdminOrdersTab({
   const handleStatusChange = async (orderId: string, nextStatus: BuyerOrderStatus) => {
     setUpdatingId(orderId);
     setError('');
-    const { error: updateErr } = await updateOrderStatusInSupabase(orderId, nextStatus);
+    const { error: updateErr } = await updateOrderStatusInSupabase(
+      orderId,
+      nextStatus,
+      shopId,
+      adminPassword
+    );
     setUpdatingId(null);
     if (updateErr) {
       setError(updateErr);

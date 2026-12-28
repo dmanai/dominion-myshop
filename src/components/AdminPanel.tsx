@@ -107,6 +107,7 @@ export function AdminPanel({
   // Strict security: Admin auth is IN-MEMORY React state ONLY.
   // Editing localStorage or sessionStorage CANNOT bypass the password gate.
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [adminPassword, setAdminPassword] = useState<string>('');
   const [passwordInput, setPasswordInput] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -151,6 +152,7 @@ export function AdminPanel({
     const ok = await verifyShopPassword(passwordInput, passwordHash, shopSlug || '');
     setCheckingAuth(false);
     if (ok) {
+      setAdminPassword(passwordInput);
       setIsAuthenticated(true);
       setAuthError('');
       setPasswordInput('');
@@ -163,6 +165,7 @@ export function AdminPanel({
 
   const handleLogout = () => {
     setIsAuthenticated(false);
+    setAdminPassword('');
     setPasswordInput('');
     setAuthError('');
     setExportPreview('');
@@ -278,14 +281,6 @@ export function AdminPanel({
       },
       { enableHighAccuracy: true, timeout: 10000 }
     );
-  };
-
-  const handleDonateQrUpload = async (file: File | undefined) => {
-    if (!file) return;
-    const result = await processImageUpload(file);
-    if (result.ok && result.dataUrl) {
-      updateField('donate_qr_url', result.dataUrl);
-    }
   };
 
   const handleSave = async () => {
@@ -491,15 +486,78 @@ export function AdminPanel({
         )
       : '';
 
-  const adminTabs: { id: AdminTab; label: string; icon: typeof Settings }[] = [
-    { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
-    { id: 'orders', label: 'Orders', icon: ShoppingBag },
-    { id: 'customers', label: 'Customers', icon: Users },
-    { id: 'profile', label: 'My Profile', icon: User },
-    { id: 'manage', label: 'Shop', icon: Settings },
-    { id: 'status', label: 'Status', icon: Sparkles },
-    { id: 'order-kit', label: 'Order Kit', icon: QrCode },
-    { id: 'tracker', label: 'Tracker', icon: ClipboardList },
+  const adminTabs: {
+    id: AdminTab;
+    label: string;
+    icon: typeof Settings;
+    color: string;
+    tintBg: string;
+    tintBorder: string;
+  }[] = [
+    {
+      id: 'dashboard',
+      label: 'Dashboard',
+      icon: BarChart3,
+      color: '#059669',
+      tintBg: '#ECFDF5',
+      tintBorder: '#A7F3D0',
+    },
+    {
+      id: 'orders',
+      label: 'Orders',
+      icon: ShoppingBag,
+      color: '#2563EB',
+      tintBg: '#EFF6FF',
+      tintBorder: '#BFDBFE',
+    },
+    {
+      id: 'order-kit',
+      label: 'Order Kit',
+      icon: QrCode,
+      color: '#7C3AED',
+      tintBg: '#F5F3FF',
+      tintBorder: '#DDD6FE',
+    },
+    {
+      id: 'customers',
+      label: 'Customers',
+      icon: Users,
+      color: '#EA580C',
+      tintBg: '#FFF7ED',
+      tintBorder: '#FED7AA',
+    },
+    {
+      id: 'manage',
+      label: 'Shop',
+      icon: Settings,
+      color: '#0D9488',
+      tintBg: '#F0FDFA',
+      tintBorder: '#99F6E4',
+    },
+    {
+      id: 'status',
+      label: 'Status',
+      icon: Sparkles,
+      color: '#DB2777',
+      tintBg: '#FDF2F8',
+      tintBorder: '#FBCFE8',
+    },
+    {
+      id: 'tracker',
+      label: 'Tracker',
+      icon: ClipboardList,
+      color: '#4F46E5',
+      tintBg: '#EEF2FF',
+      tintBorder: '#C7D2FE',
+    },
+    {
+      id: 'profile',
+      label: 'My Profile',
+      icon: User,
+      color: '#DC2626',
+      tintBg: '#FEF2F2',
+      tintBorder: '#FECACA',
+    },
   ];
 
   return (
@@ -902,10 +960,10 @@ export function AdminPanel({
         )}
       </header>
 
-      {/* Admin Navigation Tabs — ONLY visible after login */}
+      {/* Admin Navigation Tabs — Prominent rainbow color-coded 2x4 / 4x2 grid */}
       <nav
         aria-label="Admin sections"
-        className="no-print flex gap-1.5 overflow-x-auto rounded-2xl bg-[#EFE9DF] p-1.5 border border-[#E6DFD3]"
+        className="no-print grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-3xl bg-white p-2.5 shadow-sm border border-[#E6DFD3]"
       >
         {adminTabs.map((tab) => {
           const Icon = tab.icon;
@@ -916,14 +974,28 @@ export function AdminPanel({
               type="button"
               onClick={() => setAdminTab(tab.id)}
               aria-current={active ? 'page' : undefined}
-              className={`flex min-h-[48px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-3 text-[11px] font-bold transition ${
+              style={
                 active
-                  ? 'bg-[#15803D] text-white shadow-sm'
-                  : 'bg-transparent text-[#57534E] hover:bg-white/70 hover:text-[#1C1917]'
+                  ? {
+                      backgroundColor: tab.color,
+                      borderColor: tab.color,
+                      color: '#FFFFFF',
+                    }
+                  : {
+                      backgroundColor: tab.tintBg,
+                      borderColor: tab.tintBorder,
+                      color: '#1F2937',
+                    }
+              }
+              className={`flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-2xl border-2 px-2 py-2 text-xs font-extrabold transition active:scale-[0.98] ${
+                active ? 'shadow-md' : 'hover:brightness-[0.97]'
               }`}
             >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span>{tab.label}</span>
+              <Icon
+                className="h-4 w-4 shrink-0"
+                style={{ color: active ? '#FFFFFF' : tab.color }}
+              />
+              <span className="truncate">{tab.label}</span>
             </button>
           );
         })}
@@ -932,12 +1004,17 @@ export function AdminPanel({
       {adminTab === 'dashboard' && (
         <AdminDashboardTab
           shopId={shopId}
+          shopSlug={shopSlug || ''}
+          adminPassword={adminPassword}
           shopName={draft.shop_name || config.shop_name}
           shopLocation={draft.town || config.town}
+          shopPhoto={draft.shop_photo || config.shop_photo}
+          shopStatus={draft.shop_status}
+          openTime={draft.open_time}
+          closeTime={draft.close_time}
           products={visibleItems}
           onRestockClick={() => setAdminTab('manage')}
-          donateQrUrl={draft.donate_qr_url}
-          donateUpi={draft.donate_upi}
+          onGoToTab={(tab) => setAdminTab(tab)}
         />
       )}
 
@@ -1389,52 +1466,6 @@ export function AdminPanel({
             </div>
           </section>
 
-          {/* Developer Donate Settings */}
-          <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-3">
-            <div>
-              <h2 className="text-base font-extrabold text-[#1F2937]">Developer Donate</h2>
-              <p className="text-xs text-[#57534E]">
-                Configure QR & UPI shown on the Donate to Developer card.
-              </p>
-            </div>
-
-            <div className="flex items-start gap-2.5">
-              <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-[#ECFDF5] border border-[#DDD5C7]">
-                <SafeImage src={draft.donate_qr_url} alt="Donate QR" kind="product" />
-              </div>
-              <div className="min-w-0 flex-1 space-y-2">
-                <label className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#EFE9DF] px-3 text-sm font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]">
-                  <Upload className="h-4 w-4 shrink-0" />
-                  <span>Upload QR Image</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="sr-only"
-                    onChange={(e) => {
-                      void handleDonateQrUpload(e.target.files?.[0]);
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-                <p className="text-[11px] font-medium text-[#57534E]">{IMAGE_HELPER_TEXT}</p>
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="adm-donate-upi" className="block text-sm font-semibold text-[#1F2937] mb-1">
-                Donate UPI ID
-              </label>
-              <input
-                id="adm-donate-upi"
-                type="text"
-                value={draft.donate_upi}
-                onChange={(e) => updateField('donate_upi', e.target.value)}
-                placeholder="name@upi"
-                className="w-full min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
-              />
-            </div>
-          </section>
-
           {/* Products CRUD */}
           <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3]">
             <div className="flex items-center justify-between gap-2 mb-3">
@@ -1810,6 +1841,7 @@ export function AdminPanel({
       {adminTab === 'orders' && (
         <AdminOrdersTab
           shopId={shopId}
+          adminPassword={adminPassword}
           shopName={draft.shop_name || config.shop_name}
           config={config}
           slipData={slipData}
@@ -1840,6 +1872,7 @@ export function AdminPanel({
       {adminTab === 'customers' && (
         <AdminCustomersTab
           shopId={shopId}
+          adminPassword={adminPassword}
           shopSlug={shopSlug || ''}
           shopName={draft.shop_name || config.shop_name}
           onViewOrders={(phone) => {

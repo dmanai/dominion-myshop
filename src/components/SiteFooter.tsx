@@ -69,7 +69,7 @@ export function SiteFooter({
           <div className="text-left space-y-0.5">
             <p className="text-[11px] font-medium text-[#57534E]">{FOOTER_COPYRIGHT}</p>
             <p className="text-[11px] font-semibold text-[#15803D]">
-              A Hornbill AI Studio Product
+              Powered by Tribal Harvest
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1 shrink-0">

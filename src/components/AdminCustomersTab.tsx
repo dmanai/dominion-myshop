@@ -17,6 +17,7 @@ import { buildWhatsAppUrl, formatINR } from '../utils/whatsapp';
 
 interface AdminCustomersTabProps {
   shopId: string | null;
+  adminPassword?: string;
   shopSlug: string;
   shopName: string;
   onViewOrders: (phone: string) => void;
@@ -53,6 +54,7 @@ function toIndianWaNumber(phone10: string): string {
 
 export function AdminCustomersTab({
   shopId,
+  adminPassword = '',
   shopSlug,
   shopName,
   onViewOrders,
@@ -74,7 +76,7 @@ export function AdminCustomersTab({
     setLoading(true);
     setError('');
     const [ordersRes, notesRes] = await Promise.all([
-      getOrdersByShopId(shopId),
+      getOrdersByShopId(shopId, adminPassword),
       getCustomerNotes(shopSlug),
     ]);
     setLoading(false);
@@ -88,7 +90,7 @@ export function AdminCustomersTab({
     if (notesRes.ok) {
       setNotes(notesRes.notes);
     }
-  }, [shopId, shopSlug]);
+  }, [shopId, adminPassword, shopSlug]);
 
   useEffect(() => {
     void loadData();
