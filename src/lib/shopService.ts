@@ -1261,6 +1261,171 @@ export async function requestShopDeletion(
   }
 }
 
+export interface ShopSubscriptionData {
+  plan: PlanTier;
+  activatedAt: string | null;
+  introEndsAt: string | null;
+  renewalDate: string | null;
+  platformStatus: PlatformStatus;
+  pendingPaymentUtr: string | null;
+  pendingPaymentPlan: string | null;
+  pendingPaymentAmount: number | null;
+  pendingPaymentAt: string | null;
+}
+
+export interface PlatformBillingSettings {
+  payeeName: string;
+  upiId: string;
+  upiQrUrl: string;
+  bankName: string;
+  accountNumber: string;
+  ifscCode: string;
+  supportEmail: string;
+}
+
+export async function getShopSubscriptionAdmin(
+  shopId: string,
+  adminPassword: string
+): Promise<{ ok: true; data: ShopSubscriptionData } | { ok: false; error: string }> {
+  if (!isSupabaseConfigured || !supabase || !shopId || !adminPassword) {
+    return { ok: false, error: 'Subscription lookup unavailable.' };
+  }
+  try {
+    const { data, error } = await supabase.rpc('get_shop_subscription_admin', {
+      p_shop_id: shopId,
+      p_password: adminPassword,
+    });
+    if (error || !data || typeof data !== 'object') {
+      return { ok: false, error: error?.message || 'Could not load subscription.' };
+    }
+    const r = data as Record<string, unknown>;
+    if (!r.ok) {
+      return { ok: false, error: asString(r.error, 'Could not load subscription.') };
+    }
+    return {
+      ok: true,
+      data: {
+        plan: normalizePlan(r.plan),
+        activatedAt: typeof r.activated_at === 'string' ? r.activated_at : null,
+        introEndsAt: typeof r.intro_ends_at === 'string' ? r.intro_ends_at : null,
+        renewalDate: typeof r.renewal_date === 'string' ? r.renewal_date : null,
+        platformStatus: (['active', 'paused_billing', 'archived'].includes(
+          asString(r.platform_status).toLowerCase()
+        )
+          ? asString(r.platform_status).toLowerCase()
+          : 'active') as PlatformStatus,
+        pendingPaymentUtr:
+          typeof r.pending_payment_utr === 'string' && r.pending_payment_utr.trim()
+            ? r.pending_payment_utr
+            : null,
+        pendingPaymentPlan:
+          typeof r.pending_payment_plan === 'string' && r.pending_payment_plan.trim()
+            ? r.pending_payment_plan
+            : null,
+        pendingPaymentAmount:
+          r.pending_payment_amount !== null && r.pending_payment_amount !== undefined
+            ? Number(r.pending_payment_amount) || null
+            : null,
+        pendingPaymentAt:
+          typeof r.pending_payment_submitted_at === 'string'
+            ? r.pending_payment_submitted_at
+            : typeof r.pending_payment_at === 'string'
+            ? r.pending_payment_at
+            : null,
+      },
+    };
+  } catch {
+    return { ok: false, error: 'Could not load subscription.' };
+  }
+}
+
+export async function getPlatformBillingSettings(): Promise<PlatformBillingSettings> {
+  const fallback: PlatformBillingSettings = {
+    payeeName: 'Hornbill AI Studio / Tribal Harvest',
+    upiId: '',
+    upiQrUrl: '',
+    bankName: '',
+    accountNumber: '',
+    ifscCode: '',
+    supportEmail: 'hornbillaistudio@gmail.com',
+  };
+  if (!isSupabaseConfigured || !supabase) return fallback;
+
+  try {
+    const { data, error } = await supabase
+      .from('platform_billing_settings')
+      .select('payee_name, upi_id, upi_qr_url, bank_name, account_number, ifsc_code, support_email')
+      .limit(1)
+      .maybeSingle<Record<string, unknown>>();
+    if (error || !data) return fallback;
+    return {
+      payeeName: asString(data.payee_name, fallback.payeeName),
+      upiId: asString(data.upi_id),
+      upiQrUrl: asString(data.upi_qr_url),
+      bankName: asString(data.bank_name),
+      accountNumber: asString(data.account_number),
+      ifscCode: asString(data.ifsc_code),
+      supportEmail: asString(data.support_email, fallback.supportEmail) || fallback.supportEmail,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+export async function submitShopPaymentClaim(params: {
+  shopId: string;
+  adminPassword: string;
+  requestedPlan: string;
+  amount: number;
+  utr: string;
+  note?: string;
+}): Promise<{ ok: true; utr: string; submittedAt: string } | { ok: false; error: string }> {
+  const cleanUtr = params.utr.trim().toUpperCase();
+  if (cleanUtr.length < 6) {
+    return { ok: false, error: 'Please enter a valid UPI UTR / Reference number (min 6 characters).' };
+  }
+  if (!isSupabaseConfigured || !supabase || !params.shopId || !params.adminPassword) {
+    return { ok: false, error: 'Unable to submit payment claim right now. Please email hornbillaistudio@gmail.com.' };
+  }
+
+  try {
+    const { data, error } = await supabase.rpc('submit_shop_payment_claim', {
+      p_shop_id: params.shopId,
+      p_password: params.adminPassword,
+      p_plan_tier: params.requestedPlan,
+      p_amount: params.amount,
+      p_utr: cleanUtr,
+      p_note: (params.note || '').trim() || null,
+    });
+    if (error || !data || typeof data !== 'object') {
+      return {
+        ok: false,
+        error: 'Unable to submit right now. Please try again or email hornbillaistudio@gmail.com.',
+      };
+    }
+    const r = data as {
+      ok?: boolean;
+      error?: string;
+      pending_payment_submitted_at?: string;
+      pending_payment_at?: string;
+    };
+    if (!r.ok) {
+      return { ok: false, error: r.error || 'Could not submit payment claim.' };
+    }
+    return {
+      ok: true,
+      utr: cleanUtr,
+      submittedAt:
+        r.pending_payment_submitted_at || r.pending_payment_at || new Date().toISOString(),
+    };
+  } catch {
+    return {
+      ok: false,
+      error: 'Unable to submit right now. Please try again or email hornbillaistudio@gmail.com.',
+    };
+  }
+}
+
 export async function getOwnerProfile(
   shopId: string
 ): Promise<{ ok: true; profile: OwnerProfileData } | { ok: false; error: string }> {

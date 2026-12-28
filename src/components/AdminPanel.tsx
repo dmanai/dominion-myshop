@@ -26,7 +26,7 @@ import {
   Users,
 } from 'lucide-react';
 import { verifyShopPassword } from '../lib/shopService';
-import { ADMIN_WHATSAPP, SUPPORT_WHATSAPP } from '../config/shopConfig';
+import { ADMIN_WHATSAPP } from '../config/shopConfig';
 import { checkBannedItemContent } from '../utils/bannedItems';
 import {
   DbOrderRecord,
@@ -122,6 +122,13 @@ export function AdminPanel({
   const [adminTab, setAdminTab] = useState<AdminTab>('dashboard');
   const [ordersFilterPhone, setOrdersFilterPhone] = useState<string>('');
   const [cachedOrders, setCachedOrders] = useState<DbOrderRecord[]>([]);
+  const [openSubPicker, setOpenSubPicker] = useState<boolean>(false);
+
+  const openSubscriptionModal = () => {
+    setAdminTab('profile');
+    setOpenSubPicker(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const [draft, setDraft] = useState<ShopConfig>(config);
   const [showNumber, setShowNumber] = useState(false);
@@ -484,15 +491,6 @@ export function AdminPanel({
   const usageLabel = nextTierLabel
     ? `${usedCount} / ${productLimit} used · Upgrade to ${nextTierLabel} (${nextTierLimit} products, ${nextTierPrice})`
     : `${usedCount} / ${productLimit} used · ${PLAN_LABELS[effectivePlan]}`;
-  const upgradeUrl =
-    nextTierLabel && SUPPORT_WHATSAPP
-      ? buildWhatsAppUrl(
-          SUPPORT_WHATSAPP,
-          `Hello Hornbill AI Studio! I want to upgrade ${draft.shop_name}${
-            shopSlug ? ` (/shop/${shopSlug})` : ''
-          } from ${PLAN_LABELS[effectivePlan]} (${productLimit} products) to ${nextTierLabel} (${nextTierLimit} products).`
-        )
-      : '';
 
   const adminTabs: {
     id: AdminTab;
@@ -654,26 +652,13 @@ export function AdminPanel({
               Customers currently see a neutral &ldquo;temporarily unavailable&rdquo; screen. Renew
               now to bring your shop back live.
             </p>
-            {SUPPORT_WHATSAPP ? (
-              <a
-                href={buildWhatsAppUrl(
-                  SUPPORT_WHATSAPP,
-                  `Hello! I would like to renew my MyShop plan for ${draft.shop_name}${
-                    shopSlug ? ` (/shop/${shopSlug})` : ''
-                  }.`
-                )}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#B45309] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#92400E]"
-              >
-                <MessageCircle className="h-4 w-4 shrink-0" />
-                <span>Renew on WhatsApp</span>
-              </a>
-            ) : (
-              <p className="text-xs font-bold text-[#92400E]">
-                Contact Dominion HQ support to renew your shop plan.
-              </p>
-            )}
+            <button
+              type="button"
+              onClick={openSubscriptionModal}
+              className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#B45309] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#92400E]"
+            >
+              <span>Renew Plan in My Subscription</span>
+            </button>
           </div>
         )}
 
@@ -1112,6 +1097,7 @@ export function AdminPanel({
           products={visibleItems}
           orders={cachedOrders}
           onGoToTab={(tab) => setAdminTab(tab)}
+          onOpenSubscription={openSubscriptionModal}
         />
       )}
 
@@ -1151,22 +1137,13 @@ export function AdminPanel({
                       Basic shops display a clean initials avatar. Upgrade to Premium (₹199 / 6
                       months) or Gold to upload your own logo.
                     </p>
-                    {SUPPORT_WHATSAPP && (
-                      <a
-                        href={buildWhatsAppUrl(
-                          SUPPORT_WHATSAPP,
-                          `Hello Tribal Harvest! I want to upgrade ${draft.shop_name}${
-                            shopSlug ? ` (/shop/${shopSlug})` : ''
-                          } to Premium for a Personalized Shop DP and Silver Badge.`
-                        )}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-xs font-bold text-white"
-                      >
-                        <MessageCircle className="h-3.5 w-3.5" />
-                        <span>Upgrade on WhatsApp</span>
-                      </a>
-                    )}
+                    <button
+                      type="button"
+                      onClick={openSubscriptionModal}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-xs font-bold text-white"
+                    >
+                      <span>Upgrade in My Subscription</span>
+                    </button>
                   </div>
                 </div>
               ) : (
@@ -1667,26 +1644,18 @@ export function AdminPanel({
               </div>
             </div>
 
-            {/* Plan usage banner & Upgrade CTA (uses platform SUPPORT_WHATSAPP only) */}
+            {/* Plan usage banner & in-app Upgrade CTA */}
             <div className="mb-3 rounded-2xl bg-[#EFE9DF] p-3 border border-[#DDD5C7] space-y-2">
               <p className="text-sm font-bold text-[#1C1917]">{usageLabel}</p>
-              {nextTierLabel &&
-                (upgradeUrl ? (
-                  <a
-                    href={upgradeUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#15803D] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#166534]"
-                  >
-                    <MessageCircle className="h-4 w-4 shrink-0" />
-                    <span>Upgrade to {nextTierLabel} on WhatsApp</span>
-                  </a>
-                ) : (
-                  <p className="rounded-xl bg-white px-3 py-2 text-xs font-semibold text-[#57534E] border border-[#DDD5C7]">
-                    To upgrade to {nextTierLabel}, contact Hornbill AI Studio support (configure{' '}
-                    <code className="font-mono">VITE_SUPPORT_WHATSAPP</code>).
-                  </p>
-                ))}
+              {nextTierLabel && (
+                <button
+                  type="button"
+                  onClick={openSubscriptionModal}
+                  className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#15803D] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#166534]"
+                >
+                  <span>Upgrade to {nextTierLabel} in My Subscription</span>
+                </button>
+              )}
             </div>
 
             <div className="space-y-3">
@@ -2043,7 +2012,10 @@ export function AdminPanel({
           shopVillage={draft.village || config.village}
           shopLocation={draft.town || config.town}
           plan={effectivePlan}
+          adminPassword={adminPassword}
           renewalDate={draft.renewal_date ?? config.renewal_date ?? null}
+          openSubscriptionPicker={openSubPicker}
+          onSubscriptionPickerOpened={() => setOpenSubPicker(false)}
           deletionRequestedAt={
             draft.deletion_requested_at ?? config.deletion_requested_at ?? null
           }
@@ -2080,7 +2052,12 @@ export function AdminPanel({
       )}
 
       {adminTab === 'status' && (
-        <StatusCard config={config} shopId={shopId} shopSlug={shopSlug || ''} />
+        <StatusCard
+          config={config}
+          shopId={shopId}
+          shopSlug={shopSlug || ''}
+          onOpenSubscription={openSubscriptionModal}
+        />
       )}
 
       {adminTab === 'order-kit' && (
@@ -2091,7 +2068,12 @@ export function AdminPanel({
             </div>
           }
         >
-          <AdminOrderKitTab config={draft} shopSlug={shopSlug || ''} shopId={shopId} />
+          <AdminOrderKitTab
+            config={draft}
+            shopSlug={shopSlug || ''}
+            shopId={shopId}
+            onOpenSubscription={openSubscriptionModal}
+          />
         </Suspense>
       )}
 

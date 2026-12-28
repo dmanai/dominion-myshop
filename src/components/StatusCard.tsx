@@ -11,9 +11,10 @@ interface StatusCardProps {
   config: ShopConfig;
   shopId?: string | null;
   shopSlug?: string;
+  onOpenSubscription?: () => void;
 }
 
-export function StatusCard({ config, shopId = null, shopSlug = '' }: StatusCardProps) {
+export function StatusCard({ config, shopId = null, shopSlug = '', onOpenSubscription }: StatusCardProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [offerText, setOfferText] = useState(config.top_offer);
   const [previewUrl, setPreviewUrl] = useState<string>('');
@@ -377,7 +378,15 @@ export function StatusCard({ config, shopId = null, shopSlug = '' }: StatusCardP
           <p className="text-xs font-extrabold text-[#92400E]">
             Monthly limit reached ({monthlyLimit}/{monthlyLimit}) · Resets on the 1st
           </p>
-          {upgradeUrl && (
+          {onOpenSubscription ? (
+            <button
+              type="button"
+              onClick={onOpenSubscription}
+              className="inline-flex w-full min-h-[40px] items-center justify-center rounded-xl bg-[#15803D] px-3 text-xs font-bold text-white"
+            >
+              Upgrade Plan in My Subscription
+            </button>
+          ) : upgradeUrl ? (
             <a
               href={upgradeUrl}
               target="_blank"
@@ -386,7 +395,7 @@ export function StatusCard({ config, shopId = null, shopSlug = '' }: StatusCardP
             >
               Upgrade on WhatsApp
             </a>
-          )}
+          ) : null}
         </div>
       )}
 

@@ -31,6 +31,7 @@ interface AdminOrderKitTabProps {
   config: ShopConfig;
   shopSlug: string;
   shopId?: string | null;
+  onOpenSubscription?: () => void;
 }
 
 async function copyTextSafe(text: string): Promise<boolean> {
@@ -54,7 +55,12 @@ async function copyTextSafe(text: string): Promise<boolean> {
   }
 }
 
-export function AdminOrderKitTab({ config, shopSlug, shopId = null }: AdminOrderKitTabProps) {
+export function AdminOrderKitTab({
+  config,
+  shopSlug,
+  shopId = null,
+  onOpenSubscription,
+}: AdminOrderKitTabProps) {
   // 4 Simple Controls
   const [upiId, setUpiId] = useState<string>(config.upi_id || '');
   const [upiQrDataUrl, setUpiQrDataUrl] = useState<string>('');
@@ -355,7 +361,15 @@ export function AdminOrderKitTab({ config, shopSlug, shopId = null }: AdminOrder
             <p className="text-xs font-extrabold text-[#92400E]">
               Monthly limit reached ({monthlyLimit}/{monthlyLimit}) · Resets on the 1st
             </p>
-            {upgradeUrl && (
+            {onOpenSubscription ? (
+              <button
+                type="button"
+                onClick={onOpenSubscription}
+                className="inline-flex w-full min-h-[40px] items-center justify-center rounded-xl bg-[#15803D] px-3 text-xs font-bold text-white"
+              >
+                Upgrade Plan in My Subscription
+              </button>
+            ) : upgradeUrl ? (
               <a
                 href={upgradeUrl}
                 target="_blank"
@@ -364,7 +378,7 @@ export function AdminOrderKitTab({ config, shopSlug, shopId = null }: AdminOrder
               >
                 Upgrade on WhatsApp
               </a>
-            )}
+            ) : null}
           </div>
         )}
 

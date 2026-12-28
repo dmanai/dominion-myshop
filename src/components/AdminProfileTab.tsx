@@ -21,7 +21,8 @@ import {
   requestShopDeletion,
   saveOwnerProfileSection,
 } from '../lib/shopService';
-import { PLAN_LABELS, PlanTier } from '../types';
+import { PlanTier } from '../types';
+import { MySubscriptionPanel } from './MySubscriptionPanel';
 import { ADMIN_WHATSAPP } from '../config/shopConfig';
 import { buildWhatsAppUrl } from '../utils/whatsapp';
 import { processImageUpload } from '../utils/imageRule';
@@ -36,7 +37,10 @@ interface AdminProfileTabProps {
   shopVillage?: string;
   shopLocation?: string;
   plan?: PlanTier;
+  adminPassword?: string;
   renewalDate?: string | null;
+  openSubscriptionPicker?: boolean;
+  onSubscriptionPickerOpened?: () => void;
   deletionRequestedAt?: string | null;
   deletionRequestReason?: string | null;
   onDeletionRequested?: (requestedAt: string, reason: string) => void;
@@ -77,7 +81,10 @@ export function AdminProfileTab({
   shopVillage = '',
   shopLocation = '',
   plan = 'Free',
+  adminPassword = '',
   renewalDate = null,
+  openSubscriptionPicker = false,
+  onSubscriptionPickerOpened,
   deletionRequestedAt = null,
   deletionRequestReason = null,
   onDeletionRequested,
@@ -266,28 +273,17 @@ export function AdminProfileTab({
         </p>
       )}
 
-      {/* Plan Tier & Renewal Date */}
-      <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-2.5">
-        <h2 className="text-base font-extrabold text-[#1F2937]">Plan &amp; Renewal</h2>
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="rounded-2xl bg-[#ECFDF5] p-3 border border-[#BBF7D0]">
-            <p className="text-[11px] font-semibold text-[#57534E]">Current Plan</p>
-            <p className="text-sm font-extrabold text-[#15803D]">{PLAN_LABELS[plan] || plan}</p>
-          </div>
-          <div className="rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3]">
-            <p className="text-[11px] font-semibold text-[#57534E]">Renewal Date</p>
-            <p className="text-sm font-extrabold text-[#1F2937]">
-              {renewalDate
-                ? new Date(renewalDate).toLocaleDateString('en-IN', {
-                    day: '2-digit',
-                    month: 'short',
-                    year: 'numeric',
-                  })
-                : 'No renewal due'}
-            </p>
-          </div>
-        </div>
-      </section>
+      {/* My Subscription (Summary Card + 3-Tab Picker + Privacy-First UPI Payment Sheet) */}
+      <MySubscriptionPanel
+        shopId={shopId}
+        shopSlug={shopSlug}
+        shopName={shopName}
+        adminPassword={adminPassword}
+        currentPlan={plan}
+        fallbackRenewalDate={renewalDate}
+        initialOpenPicker={openSubscriptionPicker}
+        onPickerOpened={onSubscriptionPickerOpened}
+      />
 
       {/* A) Shop Owner Details */}
       <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-3">

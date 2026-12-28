@@ -26,6 +26,7 @@ interface AskMyShopPanelProps {
   products: ShopItem[];
   orders: DbOrderRecord[];
   onGoToTab?: (tab: 'orders' | 'order-kit' | 'customers' | 'manage' | 'products') => void;
+  onOpenSubscription?: () => void;
 }
 
 type ChipId = 'sales' | 'orders' | 'crm' | 'install' | 'health';
@@ -68,6 +69,7 @@ export function AskMyShopPanel({
   products,
   orders,
   onGoToTab,
+  onOpenSubscription,
 }: AskMyShopPanelProps) {
   const [activeChip, setActiveChip] = useState<ChipId>('sales');
   const [question, setQuestion] = useState('');
@@ -292,7 +294,15 @@ export function AskMyShopPanel({
           <p className="text-xs font-extrabold text-[#92400E]">
             Monthly limit reached ({monthlyLimit}/{monthlyLimit}) · Resets on the 1st
           </p>
-          {upgradeUrl && (
+          {onOpenSubscription ? (
+            <button
+              type="button"
+              onClick={onOpenSubscription}
+              className="inline-flex w-full min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-xs font-bold text-white"
+            >
+              <span>Upgrade Plan in My Subscription</span>
+            </button>
+          ) : upgradeUrl ? (
             <a
               href={upgradeUrl}
               target="_blank"
@@ -302,7 +312,7 @@ export function AskMyShopPanel({
               <MessageCircle className="h-3.5 w-3.5" />
               <span>Upgrade on WhatsApp</span>
             </a>
-          )}
+          ) : null}
         </div>
       )}
 
