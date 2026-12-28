@@ -587,6 +587,7 @@ export function App() {
             <span>Explore Live Demo Shop</span>
           </a>
           <SiteFooter
+            showDemoLink
             onJoinClick={() => navigateTo('/join')}
             onTermsClick={() => navigateTo('/terms')}
             onProfileClick={() => navigateTo('/join')}
