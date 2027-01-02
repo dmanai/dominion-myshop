@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "api/og-image.js": {
+      "includeFiles": "public/og-myshop.png"
+    }
+  },
   "headers": [
     {
       "source": "/assets/(.*)",
@@ -50,6 +55,14 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/shop/:slug",
+      "destination": "/api/render"
+    },
+    {
+      "source": "/shop/:slug/",
+      "destination": "/api/render"
+    },
     {
       "source": "/((?!api/|assets/|robots\\.txt|sitemap\\.xml|og-myshop\\.png|manifest\\.json|favicon\\.svg|icon-.*\\.svg).*)",
       "destination": "/api/render"

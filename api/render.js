@@ -13,10 +13,6 @@ function escapeHtml(raw) {
     .replace(/'/g, '&#39;');
 }
 
-function isValidHttpsUrl(raw) {
-  return typeof raw === 'string' && /^https:\/\//i.test(raw.trim());
-}
-
 function loadTemplate() {
   const candidates = [
     path.join(process.cwd(), 'dist', 'index.html'),
@@ -34,10 +30,10 @@ function loadTemplate() {
   return null;
 }
 
-async function fetchPublicShop(slug, includeFirstProductImage = false) {
-  const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+async function fetchPublicShop(slug) {
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const supabaseKey =
-    process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
+    process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
   if (!supabaseUrl || !supabaseKey) return { status: 'skip' };
 
   const headers = {
@@ -86,22 +82,7 @@ async function fetchPublicShop(slug, includeFirstProductImage = false) {
       }
     }
 
-    let firstProductPhoto = '';
-    if (includeFirstProductImage && shop && shop.id && !isValidHttpsUrl(shop.shop_photo)) {
-      const prodUrl = `${supabaseUrl}/rest/v1/products?select=photo&shop_id=eq.${encodeURIComponent(
-        shop.id
-      )}&order=sort_order.asc&limit=5`;
-      const prodRes = await fetch(prodUrl, { headers });
-      if (prodRes.ok) {
-        const prodRows = await prodRes.json();
-        if (Array.isArray(prodRows)) {
-          const hit = prodRows.find((p) => isValidHttpsUrl(p && p.photo));
-          if (hit) firstProductPhoto = hit.photo.trim();
-        }
-      }
-    }
-
-    return { status: 'found', shop, firstProductPhoto };
+    return { status: 'found', shop };
   } catch {
     // Graceful fallback if Supabase is unreachable
   }
@@ -120,6 +101,10 @@ function injectMeta(html, meta) {
   out = out.replace(/<meta\s+name="twitter:[^"]+"[^>]*>\s*/gi, '');
   out = out.replace(/<script\s+type="application\/ld\+json">[\s\S]*?<\/script>\s*/gi, '');
 
+  const ogTitle = meta.ogTitle || meta.title;
+  const imageWidth = meta.imageWidth || '1200';
+  const imageHeight = meta.imageHeight || '630';
+
   const headTags = [
     `<meta name="robots" content="${escapeHtml(meta.robots)}" />`,
     `<meta name="description" content="${escapeHtml(meta.description)}" />`,
@@ -127,13 +112,13 @@ function injectMeta(html, meta) {
     `<meta property="og:site_name" content="MyShop — Hornbill AI Studio" />`,
     `<meta property="og:type" content="${escapeHtml(meta.ogType || 'website')}" />`,
     `<meta property="og:url" content="${escapeHtml(meta.canonical)}" />`,
-    `<meta property="og:title" content="${escapeHtml(meta.title)}" />`,
+    `<meta property="og:title" content="${escapeHtml(ogTitle)}" />`,
     `<meta property="og:description" content="${escapeHtml(meta.description)}" />`,
     `<meta property="og:image" content="${escapeHtml(meta.image)}" />`,
-    `<meta property="og:image:width" content="1200" />`,
-    `<meta property="og:image:height" content="630" />`,
+    `<meta property="og:image:width" content="${escapeHtml(imageWidth)}" />`,
+    `<meta property="og:image:height" content="${escapeHtml(imageHeight)}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
-    `<meta name="twitter:title" content="${escapeHtml(meta.title)}" />`,
+    `<meta name="twitter:title" content="${escapeHtml(ogTitle)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(meta.description)}" />`,
     `<meta name="twitter:image" content="${escapeHtml(meta.image)}" />`,
     meta.jsonLd
@@ -194,11 +179,11 @@ export default async function handler(req, res) {
 
     if (adminMatch) {
       const slug = decodeURIComponent(adminMatch[1]).toLowerCase();
-      meta.canonical = `${SITE_ORIGIN}/shop/${slug}/admin`;
+      meta.canonical = `${SITE_ORIGIN}/shop/${encodeURIComponent(slug)}/admin`;
       meta.robots = 'noindex, nofollow';
       meta.jsonLd = null;
 
-      const lookup = await fetchPublicShop(slug, false);
+      const lookup = await fetchPublicShop(slug);
       const platformStatus = String(
         (lookup.shop && lookup.shop.platform_status) || 'active'
       ).toLowerCase();
@@ -207,13 +192,16 @@ export default async function handler(req, res) {
         meta.title = 'Shop Not Available — MyShop';
         meta.description = 'This shop link is not active right now.';
       } else {
-        meta.title = `Admin — ${slug} | MyShop`;
-        meta.description = 'Seller admin panel for MyShop.';
+        meta.title = `Seller Dashboard — ${slug} | MyShop`;
+        meta.description = 'Seller dashboard for MyShop.';
       }
     } else if (shopMatch) {
       const slug = decodeURIComponent(shopMatch[1]).toLowerCase();
-      meta.canonical = `${SITE_ORIGIN}/shop/${slug}`;
-      const lookup = await fetchPublicShop(slug, true);
+      const encodedSlug = encodeURIComponent(slug);
+      const shopUrl = `${SITE_ORIGIN}/shop/${encodedSlug}`;
+      const ogImageUrl = `${SITE_ORIGIN}/api/og-image?slug=${encodedSlug}`;
+      meta.canonical = shopUrl;
+      const lookup = await fetchPublicShop(slug);
       const platformStatus = String(
         (lookup.shop && lookup.shop.platform_status) || 'active'
       ).toLowerCase();
@@ -228,6 +216,7 @@ export default async function handler(req, res) {
         const shop = lookup.shop;
         const shopName = shop.shop_name || shop.name || slug;
         meta.title = `${shopName} — Temporarily Unavailable | MyShop`;
+        meta.ogTitle = `${shopName} — Temporarily Unavailable`;
         meta.description =
           'This shop is temporarily unavailable. Please check back later or contact the seller directly.';
         meta.robots = 'noindex, nofollow';
@@ -239,24 +228,22 @@ export default async function handler(req, res) {
         const tagline =
           shop.status_text ||
           shop.delivery_note ||
-          `Order directly on WhatsApp from ${shopName} in ${town}.`;
-        const coverImage = isValidHttpsUrl(shop.shop_photo)
-          ? shop.shop_photo.trim()
-          : isValidHttpsUrl(lookup.firstProductPhoto)
-          ? lookup.firstProductPhoto
-          : DEFAULT_OG_IMAGE;
+          `${town} · Browse products & order on WhatsApp`;
 
-        meta.title = `${shopName} — ${town} | MyShop`;
+        meta.title = `${shopName} — Order on WhatsApp | MyShop`;
+        meta.ogTitle = `${shopName} — Order Direct on WhatsApp`;
         meta.description = tagline;
-        meta.image = coverImage;
+        meta.image = ogImageUrl;
+        meta.imageWidth = '800';
+        meta.imageHeight = '800';
         meta.ogType = 'website';
         meta.jsonLd = {
           '@context': 'https://schema.org',
           '@type': 'Store',
           name: shopName,
           description: tagline,
-          url: `${SITE_ORIGIN}/shop/${slug}`,
-          image: coverImage,
+          url: shopUrl,
+          image: ogImageUrl,
           address: {
             '@type': 'PostalAddress',
             addressLocality: town,
@@ -265,8 +252,12 @@ export default async function handler(req, res) {
           },
         };
       } else {
-        meta.title = `${slug} — MyShop`;
-        meta.description = `Order directly on WhatsApp from ${slug} on MyShop.`;
+        meta.title = `${slug} — Order on WhatsApp | MyShop`;
+        meta.ogTitle = `${slug} — Order Direct on WhatsApp`;
+        meta.description = 'Browse products & order on WhatsApp';
+        meta.image = ogImageUrl;
+        meta.imageWidth = '800';
+        meta.imageHeight = '800';
       }
     } else {
       statusCode = 404;
