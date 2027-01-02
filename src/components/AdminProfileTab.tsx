@@ -264,16 +264,18 @@ export function AdminProfileTab({
       )}
 
       {/* My Subscription (Summary Card + 3-Tab Picker + Privacy-First UPI Payment Sheet) */}
-      <MySubscriptionPanel
-        shopId={shopId}
-        shopSlug={shopSlug}
-        shopName={shopName}
-        adminPassword={adminPassword}
-        currentPlan={plan}
-        fallbackRenewalDate={renewalDate}
-        initialOpenPicker={openSubscriptionPicker}
-        onPickerOpened={onSubscriptionPickerOpened}
-      />
+      <div id="my-subscription-section" className="scroll-mt-4">
+        <MySubscriptionPanel
+          shopId={shopId}
+          shopSlug={shopSlug}
+          shopName={shopName}
+          adminPassword={adminPassword}
+          currentPlan={plan}
+          fallbackRenewalDate={renewalDate}
+          initialOpenPicker={openSubscriptionPicker}
+          onPickerOpened={onSubscriptionPickerOpened}
+        />
+      </div>
 
       {/* A) Shop Owner Details */}
       <section className="rounded-3xl bg-white p-4 shadow-sm border border-[#E6DFD3] space-y-3">

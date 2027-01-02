@@ -7,10 +7,12 @@ import {
   ChevronRight,
   ChevronUp,
   Copy,
+  Download,
   Landmark,
   Mail,
   QrCode,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -152,6 +154,43 @@ async function copyText(text: string): Promise<boolean> {
     } catch {
       return false;
     }
+  }
+}
+
+function buildUpiDeepLink(params: {
+  upiId: string;
+  payeeName: string;
+  amount: number;
+  note: string;
+}): string {
+  return `upi://pay?pa=${encodeURIComponent(params.upiId.trim())}&pn=${encodeURIComponent(
+    params.payeeName || 'MyShop'
+  )}&am=${params.amount}&cu=INR&tn=${encodeURIComponent(params.note)}`;
+}
+
+async function downloadQrImage(url: string, filename: string): Promise<void> {
+  try {
+    if (url.startsWith('data:')) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      return;
+    }
+    const res = await fetch(url);
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objectUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+  } catch {
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 }
 
@@ -635,11 +674,26 @@ export function MySubscriptionPanel({
                 {/* Live Platform Billing UPI QR + Copy ID */}
                 <div className="rounded-2xl bg-[#FAF7F2] p-3.5 border border-[#E6DFD3] space-y-2.5 text-center">
                   {billing?.upiQrUrl ? (
-                    <img
-                      src={billing.upiQrUrl}
-                      alt="Platform UPI QR Code"
-                      className="mx-auto h-40 w-40 rounded-xl border border-[#DDD5C7] bg-white object-contain p-1"
-                    />
+                    <div className="space-y-2">
+                      <img
+                        src={billing.upiQrUrl}
+                        alt="Platform UPI QR Code"
+                        className="mx-auto h-40 w-40 rounded-xl border border-[#DDD5C7] bg-white object-contain p-1"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void downloadQrImage(
+                            billing.upiQrUrl,
+                            `myshop-upi-qr-hero-${selectedHeroPkg.days}d.png`
+                          )
+                        }
+                        className="inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg bg-white px-3 text-[11px] font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#EFE9DF]"
+                      >
+                        <Download className="h-3.5 w-3.5 text-[#15803D]" />
+                        <span>Save QR</span>
+                      </button>
+                    </div>
                   ) : (
                     <div className="mx-auto flex h-28 w-28 items-center justify-center rounded-2xl bg-white border border-[#DDD5C7] text-[#57534E]">
                       <QrCode className="h-12 w-12" />
@@ -675,6 +729,28 @@ export function MySubscriptionPanel({
                     </p>
                   )}
                 </div>
+
+                {/* 1-Tap UPI App Deep Link */}
+                {billing?.upiId && (
+                  <div className="space-y-1.5">
+                    <a
+                      href={buildUpiDeepLink({
+                        upiId: billing.upiId,
+                        payeeName: billing.payeeName || 'MyShop',
+                        amount: selectedHeroPkg.amount,
+                        note: `SKY Hero Pin ${selectedHeroPkg.days}d - ${shopSlug}`,
+                      })}
+                      className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#166534]"
+                    >
+                      <Smartphone className="h-4 w-4 shrink-0" />
+                      <span>Pay ₹{selectedHeroPkg.amount} via UPI App</span>
+                    </a>
+                    <p className="text-center text-[11px] leading-snug text-[#57534E]">
+                      Opens GPay, PhonePe, Paytm, or BHIM on mobile. After paying, paste your
+                      12-digit UTR below.
+                    </p>
+                  </div>
+                )}
 
                 {/* Collapsible Bank Details */}
                 {(billing?.bankName || billing?.accountNumber || billing?.ifscCode) && (
@@ -957,11 +1033,26 @@ export function MySubscriptionPanel({
                 {/* UPI QR + UPI ID */}
                 <div className="rounded-2xl bg-[#FAF7F2] p-3.5 border border-[#E6DFD3] space-y-2.5 text-center">
                   {billing?.upiQrUrl ? (
-                    <img
-                      src={billing.upiQrUrl}
-                      alt="Platform UPI QR Code"
-                      className="mx-auto h-40 w-40 rounded-xl border border-[#DDD5C7] bg-white object-contain p-1"
-                    />
+                    <div className="space-y-2">
+                      <img
+                        src={billing.upiQrUrl}
+                        alt="Platform UPI QR Code"
+                        className="mx-auto h-40 w-40 rounded-xl border border-[#DDD5C7] bg-white object-contain p-1"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void downloadQrImage(
+                            billing.upiQrUrl,
+                            `myshop-upi-qr-${viewedTier.name.toLowerCase()}.png`
+                          )
+                        }
+                        className="inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg bg-white px-3 text-[11px] font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#EFE9DF]"
+                      >
+                        <Download className="h-3.5 w-3.5 text-[#15803D]" />
+                        <span>Save QR</span>
+                      </button>
+                    </div>
                   ) : (
                     <div className="mx-auto flex h-28 w-28 items-center justify-center rounded-2xl bg-white border border-[#DDD5C7] text-[#57534E]">
                       <QrCode className="h-12 w-12" />
@@ -997,6 +1088,28 @@ export function MySubscriptionPanel({
                     </p>
                   )}
                 </div>
+
+                {/* 1-Tap UPI App Deep Link */}
+                {billing?.upiId && (
+                  <div className="space-y-1.5">
+                    <a
+                      href={buildUpiDeepLink({
+                        upiId: billing.upiId,
+                        payeeName: billing.payeeName || 'MyShop',
+                        amount: viewedTier.amount,
+                        note: `MyShop ${viewedTier.name} - ${shopSlug}`,
+                      })}
+                      className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#166534]"
+                    >
+                      <Smartphone className="h-4 w-4 shrink-0" />
+                      <span>Pay ₹{viewedTier.amount} via UPI App</span>
+                    </a>
+                    <p className="text-center text-[11px] leading-snug text-[#57534E]">
+                      Opens GPay, PhonePe, Paytm, or BHIM on mobile. After paying, paste your
+                      12-digit UTR below.
+                    </p>
+                  </div>
+                )}
 
                 {/* Collapsible Bank Transfer Details */}
                 {(billing?.bankName || billing?.accountNumber || billing?.ifscCode) && (

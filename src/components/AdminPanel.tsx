@@ -59,6 +59,11 @@ import { AdminOrdersTab } from './AdminOrdersTab';
 import { AdminDashboardTab } from './AdminDashboardTab';
 import { AskMyShopPanel } from './AskMyShopPanel';
 import { AdminCustomersTab } from './AdminCustomersTab';
+import {
+  clearSellerSession,
+  loadSellerSession,
+  saveSellerSession,
+} from '../lib/sellerSession';
 import { AdminProfileTab } from './AdminProfileTab';
 import { ForgotPasswordPanel } from './ForgotPasswordPanel';
 const AdminOrderKitTab = lazy(() =>
@@ -118,10 +123,13 @@ export function AdminPanel({
 }: AdminPanelProps) {
   const [sessionMinutes, setSessionMinutes] = useState<number>(30);
 
-  // Strict security: Admin auth is IN-MEMORY React state ONLY.
-  // Editing localStorage or sessionStorage CANNOT bypass the password gate.
+  // Persist verified seller session per shop slug in localStorage (30 days).
+  // Re-verified against the server on reload; cleared on Logout or server password change.
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [adminPassword, setAdminPassword] = useState<string>('');
+  const [restoringSession, setRestoringSession] = useState<boolean>(() =>
+    Boolean(shopSlug && loadSellerSession(shopSlug))
+  );
   const [passwordInput, setPasswordInput] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showForgotPanel, setShowForgotPanel] = useState(false);
@@ -136,6 +144,18 @@ export function AdminPanel({
     setAdminTab('profile');
     setOpenSubPicker(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const jumpToMySubscription = () => {
+    setAdminTab('profile');
+    window.setTimeout(() => {
+      const target = document.getElementById('my-subscription-section');
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }, 80);
   };
 
   const [draft, setDraft] = useState<ShopConfig>(config);
@@ -172,6 +192,53 @@ export function AdminPanel({
     }));
   }, [config]);
 
+  useEffect(() => {
+    if (!shopSlug || isAuthenticated) {
+      setRestoringSession(false);
+      return;
+    }
+    const stored = loadSellerSession(shopSlug);
+    if (!stored) {
+      setRestoringSession(false);
+      return;
+    }
+    if (dataSource === 'supabase' && !shopId) {
+      setRestoringSession(true);
+      return;
+    }
+
+    let cancelled = false;
+    setRestoringSession(true);
+    void verifyShopPassword(stored, passwordHash, shopSlug).then((ok) => {
+      if (cancelled) return;
+      if (ok) {
+        setAdminPassword(stored);
+        setIsAuthenticated(true);
+        setAuthError('');
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('tab') === 'profile') {
+          setAdminTab('profile');
+        }
+        if (shopId) {
+          void getShopWhatsappAdmin(shopId, stored).then((wa) => {
+            if (!cancelled && wa) {
+              setDraft((prev) => (prev.whatsapp_number ? prev : { ...prev, whatsapp_number: wa }));
+            }
+          });
+        }
+      } else {
+        clearSellerSession(shopSlug);
+        setAdminPassword('');
+        setIsAuthenticated(false);
+      }
+      setRestoringSession(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [shopSlug, shopId, passwordHash, dataSource, isAuthenticated]);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setCheckingAuth(true);
@@ -181,6 +248,9 @@ export function AdminPanel({
       const enteredPassword = passwordInput;
       setAdminPassword(enteredPassword);
       setIsAuthenticated(true);
+      if (shopSlug) {
+        saveSellerSession(shopSlug, enteredPassword);
+      }
       setAuthError('');
       setPasswordInput('');
       const params = new URLSearchParams(window.location.search);
@@ -200,6 +270,9 @@ export function AdminPanel({
   };
 
   const handleLogout = () => {
+    if (shopSlug) {
+      clearSellerSession(shopSlug);
+    }
     setIsAuthenticated(false);
     setAdminPassword('');
     setPasswordInput('');
@@ -416,6 +489,19 @@ export function AdminPanel({
   };
 
   if (!isAuthenticated) {
+    if (restoringSession) {
+      return (
+        <main className="mx-auto flex min-h-[70vh] w-full max-w-[440px] flex-col justify-center px-3.5 py-6">
+          <div className="rounded-3xl bg-white p-6 text-center shadow-sm border border-[#E6DFD3] space-y-2">
+            <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#15803D] border border-[#BBF7D0]">
+              <Lock className="h-5 w-5 animate-pulse" />
+            </div>
+            <p className="text-sm font-extrabold text-[#1F2937]">Restoring Seller Dashboard…</p>
+            <p className="text-xs text-[#57534E]">Verifying your saved session</p>
+          </div>
+        </main>
+      );
+    }
     return (
       <main className="mx-auto w-full max-w-[440px] px-4 pt-6 pb-48 overflow-x-hidden">
         <section className="rounded-3xl bg-white p-5 shadow-sm border border-[#E6DFD3]">
@@ -618,9 +704,23 @@ export function AdminPanel({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#15803D] border border-[#BBF7D0]">
-                Seller Dashboard · {PLAN_LABELS[effectivePlan]}
-              </span>
+              <button
+                type="button"
+                onClick={jumpToMySubscription}
+                title="View My Subscription"
+                className="inline-flex min-h-[28px] items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#15803D] border border-[#BBF7D0] transition hover:bg-[#DCFCE7] cursor-pointer"
+              >
+                <span>Seller Dashboard · {PLAN_LABELS[effectivePlan]}</span>
+              </button>
+              {effectivePlan !== 'Gold' && (
+                <button
+                  type="button"
+                  onClick={jumpToMySubscription}
+                  className="inline-flex min-h-[28px] items-center rounded-full bg-[#15803D] px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-[#166534] cursor-pointer"
+                >
+                  Upgrade ›
+                </button>
+              )}
               {effectivePlan === 'Premium' && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-extrabold text-[#334155] border border-[#94A3B8]">
                   <Award className="h-3 w-3 shrink-0 text-[#64748B]" />
