@@ -431,6 +431,36 @@ export function MySubscriptionPanel({
           </div>
         )}
 
+        {sub.invite_code && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#FAF7F2] px-3 py-2 border border-[#E6DFD3]">
+            <div className="min-w-0">
+              <span className="block text-[10px] font-bold uppercase tracking-wide text-[#78716C]">
+                Shop Recovery Code
+              </span>
+              <span className="block font-mono text-xs font-extrabold text-[#1F2937] truncate">
+                {sub.invite_code}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleCopy('recovery-code', sub.invite_code || '')}
+              className="inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1 rounded-xl bg-[#EFE9DF] px-2.5 text-[11px] font-bold text-[#1C1917] border border-[#DDD5C7] transition hover:bg-[#E5DEC9]"
+            >
+              {copiedKey === 'recovery-code' ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-[#15803D]" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  <span>Copy</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
         <button
           type="button"
           onClick={() => {

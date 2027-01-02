@@ -8,7 +8,6 @@ import {
   FileText,
   Landmark,
   Lock,
-  MessageCircle,
   Save,
   Trash2,
   Upload,
@@ -23,8 +22,7 @@ import {
 } from '../lib/shopService';
 import { PlanTier } from '../types';
 import { MySubscriptionPanel } from './MySubscriptionPanel';
-import { ADMIN_WHATSAPP } from '../config/shopConfig';
-import { buildWhatsAppUrl } from '../utils/whatsapp';
+import { ForgotPasswordPanel } from './ForgotPasswordPanel';
 import { processImageUpload } from '../utils/imageRule';
 import { SafeImage } from './SafeImage';
 
@@ -112,7 +110,6 @@ export function AdminProfileTab({
   const [confirmPass, setConfirmPass] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [showForgot, setShowForgot] = useState(false);
-  const [forgotPhone, setForgotPhone] = useState('');
 
   // Close / Delete Shop request state
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -257,13 +254,6 @@ export function AdminProfileTab({
       setNotice('docs', 'Saved ✅');
     }
   };
-
-  const forgotWaUrl = buildWhatsAppUrl(
-    ADMIN_WHATSAPP,
-    `Hi Admin, I forgot my MyShop admin password for ${shopName || shopSlug} (slug: ${shopSlug}). Phone: ${
-      forgotPhone || profile.owner_phone || shopWhatsapp.replace(/\D/g, '').slice(-10)
-    }. Please help reset it.`
-  );
 
   return (
     <div className="space-y-4">
@@ -453,33 +443,16 @@ export function AdminProfileTab({
             onClick={() => setShowForgot((s) => !s)}
             className="text-xs font-bold text-[#15803D] underline underline-offset-2"
           >
-            Forgot Password?
+            Forgot password?
           </button>
 
           {showForgot && (
-            <div className="rounded-2xl bg-[#FAF7F2] p-3 border border-[#E6DFD3] space-y-2">
-              <p className="text-xs font-medium text-[#57534E]">
-                Enter Shop WhatsApp Number to request a manual reset from Hornbill Support on WhatsApp.
-              </p>
-              <input
-                type="tel"
-                inputMode="numeric"
-                maxLength={10}
-                value={forgotPhone}
-                onChange={(e) => setForgotPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                placeholder="Shop WhatsApp (10 digits)"
-                className="w-full min-h-[44px] rounded-xl border border-[#DDD5C7] bg-white px-3 text-base text-[#1F2937]"
-              />
-              <a
-                href={forgotWaUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex w-full min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#EFE9DF] px-3 text-xs font-bold text-[#1C1917] border border-[#DDD5C7]"
-              >
-                <MessageCircle className="h-4 w-4 text-[#15803D]" />
-                <span>Forgot Password? Message Admin on WhatsApp</span>
-              </a>
-            </div>
+            <ForgotPasswordPanel
+              shopName={shopName || shopSlug}
+              shopSlug={shopSlug}
+              initialContactNote={profile.owner_phone || ''}
+              onClose={() => setShowForgot(false)}
+            />
           )}
         </div>
       </section>

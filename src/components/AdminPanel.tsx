@@ -10,7 +10,6 @@ import {
   EyeOff,
   Lock,
   MapPin,
-  MessageCircle,
   Package,
   Plus,
   QrCode,
@@ -26,7 +25,6 @@ import {
   Users,
 } from 'lucide-react';
 import { verifyShopPassword } from '../lib/shopService';
-import { ADMIN_WHATSAPP } from '../config/shopConfig';
 import { checkBannedItemContent } from '../utils/bannedItems';
 import {
   DbOrderRecord,
@@ -45,7 +43,7 @@ import {
   checkImageUrlSize,
   processImageUpload,
 } from '../utils/imageRule';
-import { buildWhatsAppUrl, sanitizePhoneDigits } from '../utils/whatsapp';
+import { sanitizePhoneDigits } from '../utils/whatsapp';
 import { UNIT_OPTIONS, formatUnitValue, parseUnitValue } from '../utils/unitParser';
 import { OfferType, computeDiscountedPrice } from '../utils/pricing';
 import { SiteFooter } from './SiteFooter';
@@ -58,6 +56,7 @@ import { AdminDashboardTab } from './AdminDashboardTab';
 import { AskMyShopPanel } from './AskMyShopPanel';
 import { AdminCustomersTab } from './AdminCustomersTab';
 import { AdminProfileTab } from './AdminProfileTab';
+import { ForgotPasswordPanel } from './ForgotPasswordPanel';
 const AdminOrderKitTab = lazy(() =>
   import('./AdminOrderKitTab').then((m) => ({ default: m.AdminOrderKitTab }))
 );
@@ -117,6 +116,7 @@ export function AdminPanel({
   const [adminPassword, setAdminPassword] = useState<string>('');
   const [passwordInput, setPasswordInput] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [showForgotPanel, setShowForgotPanel] = useState(false);
   const [authError, setAuthError] = useState('');
   const [checkingAuth, setCheckingAuth] = useState(false);
   const [adminTab, setAdminTab] = useState<AdminTab>('dashboard');
@@ -387,12 +387,6 @@ export function AdminPanel({
   };
 
   if (!isAuthenticated) {
-    const forgotLoginUrl = buildWhatsAppUrl(
-      ADMIN_WHATSAPP,
-      `Hi Admin, I forgot my MyShop admin password for ${config.shop_name || shopSlug || 'my shop'}${
-        shopSlug ? ` (slug: ${shopSlug})` : ''
-      }. Please help reset it.`
-    );
     return (
       <main className="mx-auto w-full max-w-[440px] px-4 pt-6 pb-48 overflow-x-hidden">
         <section className="rounded-3xl bg-white p-5 shadow-sm border border-[#E6DFD3]">
@@ -426,7 +420,7 @@ export function AdminPanel({
                     setPasswordInput(e.target.value);
                     if (authError) setAuthError('');
                   }}
-                  placeholder="Enter admin password"
+                  placeholder="Enter Seller Dashboard password"
                   className="min-w-0 flex-1 min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937] focus:border-[#15803D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#15803D]/20"
                 />
                 <button
@@ -459,15 +453,21 @@ export function AdminPanel({
             </button>
           </form>
 
-          <a
-            href={forgotLoginUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-3 inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#FAF7F2] px-4 py-2.5 text-xs font-bold text-[#15803D] border border-[#BBF7D0] transition hover:bg-[#ECFDF5]"
+          <button
+            type="button"
+            onClick={() => setShowForgotPanel((v) => !v)}
+            className="mt-3 inline-flex w-full min-h-[48px] items-center justify-center rounded-2xl bg-[#FAF7F2] px-4 py-2.5 text-xs font-bold text-[#15803D] border border-[#BBF7D0] transition hover:bg-[#ECFDF5]"
           >
-            <MessageCircle className="h-4 w-4 shrink-0" />
-            <span>Forgot Password? Message Admin on WhatsApp</span>
-          </a>
+            Forgot password?
+          </button>
+
+          {showForgotPanel && (
+            <ForgotPasswordPanel
+              shopName={config.shop_name || shopSlug || ''}
+              shopSlug={shopSlug || ''}
+              onClose={() => setShowForgotPanel(false)}
+            />
+          )}
 
           <button
             type="button"

@@ -760,10 +760,13 @@ export async function createShopInSupabase(params: {
             createdShopId = lookup?.id || null;
           }
           if (createdShopId) {
+            const recoveryCode =
+              cleanInviteCode || `MS-${Math.floor(1000 + Math.random() * 9000)}`;
             await saveOwnerProfileSection(createdShopId, {
               owner_name: ownerName || null,
               owner_phone: phone10 || null,
               owner_address: ownerAddress || null,
+              invite_code: recoveryCode,
             });
           }
         } catch {
@@ -1267,6 +1270,7 @@ export interface ShopSubscriptionData {
   introEndsAt: string | null;
   renewalDate: string | null;
   platformStatus: PlatformStatus;
+  invite_code?: string | null;
   pendingPaymentUtr: string | null;
   pendingPaymentPlan: string | null;
   pendingPaymentAmount: number | null;
@@ -1319,6 +1323,12 @@ export async function getShopSubscriptionAdmin(
         )
           ? asString(r.platform_status).toLowerCase()
           : 'active') as PlatformStatus,
+        invite_code:
+          typeof r.invite_code === 'string' && r.invite_code.trim()
+            ? r.invite_code.trim().toUpperCase()
+            : typeof r.invite_code_used === 'string' && r.invite_code_used.trim()
+            ? r.invite_code_used.trim().toUpperCase()
+            : null,
         pendingPaymentUtr:
           typeof r.pending_payment_utr === 'string' && r.pending_payment_utr.trim()
             ? r.pending_payment_utr
