@@ -17,9 +17,7 @@ import {
   submitInviteRequest,
 } from '../lib/shopService';
 import { PLAN_LABELS, PLAN_LIMITS, PlanTier, ShopType } from '../types';
-import { ADMIN_WHATSAPP } from '../config/shopConfig';
 import { processImageUpload } from '../utils/imageRule';
-import { buildWhatsAppUrl } from '../utils/whatsapp';
 import { SiteFooter } from './SiteFooter';
 import { DonateCard } from './DonateCard';
 
@@ -40,15 +38,16 @@ function toSlug(raw: string): string {
 const SHOP_TYPES: ShopType[] = ['General', 'Food', 'Bakery', 'Farm', 'Craft'];
 
 export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
-  const [mode, setMode] = useState<'create' | 'request'>(() => {
+  const [mode, setMode] = useState<'request' | 'create'>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
+      // Smart URL auto-jump: approved invite links (?code=XXXX) go straight to Step 2
       if (params.get('code')?.trim()) return 'create';
-      if (params.get('mode')?.trim().toLowerCase() === 'request') return 'request';
+      if (params.get('mode')?.trim().toLowerCase() === 'create') return 'create';
     } catch {
       // ignore
     }
-    return 'create';
+    return 'request';
   });
 
   // Create Shop fields
@@ -241,7 +240,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
       return;
     }
     if (password.length < 6) {
-      setFormError('Admin password must be at least 6 characters.');
+      setFormError('Seller Dashboard password must be at least 6 characters.');
       return;
     }
     if (isFoodShop && !allFssaiChecked) {
@@ -356,13 +355,13 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
               <span>Shop Created! Your shop link: {publicLink}</span>
             </p>
             <p className="text-xs font-semibold text-[#14532D]">
-              Admin panel: {adminPath}
+              Seller Dashboard: {adminPath}
             </p>
           </div>
 
           <p className="text-xs font-medium text-[#57534E]">
-            Your shop starts in <strong>SETUP</strong> mode. Add products in Admin, then tap{' '}
-            <strong>Open Shop</strong> when ready.
+            Your shop starts in <strong>SETUP</strong> mode. Add products in your Seller Dashboard,
+            then tap <strong>Open Shop</strong> when ready.
           </p>
 
           <div className="space-y-2.5 pt-1">
@@ -398,7 +397,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
               onClick={() => onNavigate(adminPath)}
               className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-white px-4 text-sm font-bold text-[#15803D] border-2 border-[#15803D]"
             >
-              <span>Go to My Admin</span>
+              <span>Go to Seller Dashboard</span>
             </button>
           </div>
         </section>
@@ -423,29 +422,69 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
           </div>
         </div>
 
-        {/* Toggle: Have Invite Code vs Request Invite */}
+        {/* Step indicator */}
+        <div
+          aria-label="Onboarding steps"
+          className="flex items-center gap-1.5 rounded-2xl bg-[#FAF7F2] px-2.5 py-2.5 border border-[#E6DFD3] text-[10px] sm:text-[11px] font-bold"
+        >
+          <span
+            className={`inline-flex min-w-0 items-center gap-1 ${
+              mode === 'request' ? 'text-[#15803D]' : 'text-[#57534E]'
+            }`}
+          >
+            <span
+              className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold ${
+                mode === 'request'
+                  ? 'bg-[#15803D] text-white'
+                  : 'bg-[#DCFCE7] text-[#15803D]'
+              }`}
+            >
+              1
+            </span>
+            <span className="truncate">Step 1: Register</span>
+          </span>
+          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#A8A29E]" />
+          <span
+            className={`inline-flex min-w-0 items-center gap-1 ${
+              mode === 'create' ? 'text-[#15803D]' : 'text-[#57534E]'
+            }`}
+          >
+            <span
+              className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold ${
+                mode === 'create'
+                  ? 'bg-[#15803D] text-white'
+                  : 'bg-[#EFE9DF] text-[#57534E]'
+              }`}
+            >
+              2
+            </span>
+            <span className="truncate">Step 2: Invite Code to Launch</span>
+          </span>
+        </div>
+
+        {/* Toggle: Step 1 Register Your Shop / Step 2 Already Have an Invite Code */}
         <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#EFE9DF] p-1 border border-[#E6DFD3]">
           <button
             type="button"
-            onClick={() => setMode('create')}
-            className={`min-h-[44px] rounded-xl text-xs font-bold transition ${
-              mode === 'create'
-                ? 'bg-[#15803D] text-white shadow-sm'
-                : 'text-[#57534E] hover:text-[#1C1917]'
-            }`}
-          >
-            Have Invite Code
-          </button>
-          <button
-            type="button"
             onClick={() => setMode('request')}
-            className={`min-h-[44px] rounded-xl text-xs font-bold transition ${
+            className={`min-h-[44px] rounded-xl px-2 text-xs font-bold leading-tight transition ${
               mode === 'request'
                 ? 'bg-[#15803D] text-white shadow-sm'
                 : 'text-[#57534E] hover:text-[#1C1917]'
             }`}
           >
-            Request Invite
+            Register Your Shop
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('create')}
+            className={`min-h-[44px] rounded-xl px-2 text-xs font-bold leading-tight transition ${
+              mode === 'create'
+                ? 'bg-[#15803D] text-white shadow-sm'
+                : 'text-[#57534E] hover:text-[#1C1917]'
+            }`}
+          >
+            Already have a code?
           </button>
         </div>
 
@@ -535,7 +574,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
                 <p className="flex items-start gap-2 text-base font-bold">
                   <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#16A34A]" />
                   <span>
-                    Request Sent! An admin will review and reply on WhatsApp within 24 hours.
+                    Request Sent! Our team will review your shop and send your Invite Code shortly.
                   </span>
                 </p>
                 <p className="text-xs font-semibold text-[#14532D]">
@@ -544,14 +583,10 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
                 <div className="space-y-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => {
-                      const msg = `Hi! New Shop Request - MyShop\nShop: ${reqShopName.trim()}\nOwner: ${reqName.trim()}\nTown: ${reqVillage.trim()}\nCategory: ${reqSells.trim()}\nWhatsApp: ${reqPhone.trim()}\nPlease send Invite Code.`;
-                      const url = buildWhatsAppUrl(ADMIN_WHATSAPP, msg);
-                      window.open(url, '_blank', 'noopener,noreferrer');
-                    }}
-                    className="inline-flex w-full min-h-[48px] items-center justify-center rounded-xl bg-[#15803D] px-4 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
+                    onClick={() => setMode('create')}
+                    className="inline-flex w-full min-h-[48px] items-center justify-center rounded-xl bg-[#15803D] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#166534]"
                   >
-                    Notify Admin on WhatsApp
+                    Already have an Invite Code? Activate Shop
                   </button>
                   <button
                     type="button"
@@ -561,8 +596,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
                     Back to Home
                   </button>
                   <p className="text-xs font-medium text-[#14532D]">
-                    Click this to send your request to Admin on WhatsApp. Admin will reply with
-                    Invite Code within 24 hours.
+                    Once approved, you will receive an invite link that opens Step 2 automatically.
                   </p>
                 </div>
               </div>
@@ -850,7 +884,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
 
             <div>
               <label htmlFor="join-pass" className="block text-sm font-semibold text-[#1F2937] mb-1">
-                Admin Password (min 6 characters)
+                Seller Dashboard Password (min 6 characters)
               </label>
               <div className="flex gap-2">
                 <input
@@ -860,7 +894,7 @@ export function JoinShopPage({ onNavigate }: JoinShopPageProps) {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Set your admin password"
+                  placeholder="Set your Seller Dashboard password"
                   className="min-w-0 flex-1 min-h-[48px] rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] px-3.5 text-base text-[#1F2937]"
                 />
                 <button

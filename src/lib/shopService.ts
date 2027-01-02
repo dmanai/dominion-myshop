@@ -393,15 +393,45 @@ function isValidUuid(id: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 }
 
+export interface SaveShopOptions {
+  /** When true, updates ONLY the `products` table and never sends an UPDATE to `shops`. */
+  productsOnly?: boolean;
+}
+
+/**
+ * Fetches the authenticated shop's `whatsapp` number via SECURITY DEFINER RPC
+ * (since `public_shops` omits `whatsapp` for privacy). Returns '' if RPC is unavailable.
+ */
+export async function getShopWhatsappAdmin(
+  shopId: string,
+  adminPassword: string
+): Promise<string> {
+  if (!isSupabaseConfigured || !supabase || !shopId || !adminPassword) {
+    return '';
+  }
+  try {
+    const { data, error } = await supabase.rpc('get_shop_whatsapp_admin', {
+      p_shop_id: shopId,
+      p_password: adminPassword,
+    });
+    if (error || !data || typeof data !== 'object') return '';
+    const r = data as { ok?: boolean; whatsapp?: string | null };
+    return r.ok && typeof r.whatsapp === 'string' ? r.whatsapp.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Persists shop metadata and products back to Supabase (called from /shop/:slug/admin Save Changes).
- * Sends ONLY allowed columns in `shops`: name, whatsapp, shop_photo, delivery_note, status_text, location, upi_id.
- * Empty values are sent as null (never undefined). Never overwrites plan/product_limit.
+ * - Never sends `whatsapp: null` or `whatsapp: ''` (omits `whatsapp` and `name` when empty).
+ * - When `options.productsOnly` is true, skips updating `shops` completely.
  */
 export async function saveShopToSupabase(
   shopId: string,
   config: ShopConfig,
-  newPassword?: string
+  newPassword?: string,
+  options?: SaveShopOptions
 ): Promise<{ error: string | null }> {
   if (!isSupabaseConfigured || !supabase) {
     const message = 'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.';
@@ -409,75 +439,86 @@ export async function saveShopToSupabase(
     return { error: message };
   }
 
-  const payload: Record<string, string | number | boolean | null> = {
-    name: toNullable(config.shop_name),
-    whatsapp: toNullable(config.whatsapp_number),
-    shop_photo: toNullable(config.shop_photo),
-    delivery_note: toNullable(config.delivery_note),
-    status_text: toNullable(config.top_offer),
-    location: toNullable(config.town),
-    upi_id: toNullable(config.upi_id),
-    delivery_fee: Math.max(0, Number(config.delivery_fee) || 0),
-    free_delivery_above: Math.max(0, Number(config.free_delivery_above) || 0),
-    delivery_areas: toNullable(config.delivery_areas),
-    delivery_time: toNullable(config.delivery_time),
-    pickup_available: Boolean(config.pickup_available),
-    delivery_available: Boolean(config.delivery_available),
-    pickup_address: toNullable(config.pickup_address),
-    map_lat: config.map_lat,
-    map_lng: config.map_lng,
-    map_address: toNullable(config.map_address),
-    donate_qr_url: toNullable(config.donate_qr_url),
-    donate_upi: toNullable(config.donate_upi),
-    shop_status: config.shop_status,
-    open_time: config.open_time || '09:00',
-    close_time: config.close_time || '20:00',
-    closed_days: (config.closed_days || []).join(','),
-    is_locked: Boolean(config.is_locked),
-    locked_at: config.locked_at,
-    reopen_at: config.reopen_at ?? null,
-    closed_reason: toNullable(config.closed_reason),
-    allow_preorder: Boolean(config.allow_preorder),
-    preorder_note: toNullable(config.preorder_note),
-    village: toNullable(config.village),
-    shop_type: config.shop_type,
-    fssai_number: toNullable(config.fssai_number),
-    watermark_enabled: Boolean(config.watermark_enabled),
-  };
+  if (!options?.productsOnly) {
+    const cleanName = toNullable(config.shop_name);
+    const cleanWhatsapp = toNullable(config.whatsapp_number);
 
-  if (newPassword && newPassword.trim().length > 0) {
-    payload.password_hash = newPassword.trim();
-  }
+    const payload: Record<string, string | number | boolean | null> = {
+      shop_photo: toNullable(config.shop_photo),
+      delivery_note: toNullable(config.delivery_note),
+      status_text: toNullable(config.top_offer),
+      location: toNullable(config.town),
+      upi_id: toNullable(config.upi_id),
+      delivery_fee: Math.max(0, Number(config.delivery_fee) || 0),
+      free_delivery_above: Math.max(0, Number(config.free_delivery_above) || 0),
+      delivery_areas: toNullable(config.delivery_areas),
+      delivery_time: toNullable(config.delivery_time),
+      pickup_available: Boolean(config.pickup_available),
+      delivery_available: Boolean(config.delivery_available),
+      pickup_address: toNullable(config.pickup_address),
+      map_lat: config.map_lat,
+      map_lng: config.map_lng,
+      map_address: toNullable(config.map_address),
+      donate_qr_url: toNullable(config.donate_qr_url),
+      donate_upi: toNullable(config.donate_upi),
+      shop_status: config.shop_status,
+      open_time: config.open_time || '09:00',
+      close_time: config.close_time || '20:00',
+      closed_days: (config.closed_days || []).join(','),
+      is_locked: Boolean(config.is_locked),
+      locked_at: config.locked_at,
+      reopen_at: config.reopen_at ?? null,
+      closed_reason: toNullable(config.closed_reason),
+      allow_preorder: Boolean(config.allow_preorder),
+      preorder_note: toNullable(config.preorder_note),
+      village: toNullable(config.village),
+      shop_type: config.shop_type,
+      fssai_number: toNullable(config.fssai_number),
+      watermark_enabled: Boolean(config.watermark_enabled),
+    };
 
-  // Update shops row; if an optional column is missing in schema cache, strip it and retry
-  let remaining = { ...payload };
-  let shopError: { message: string } | null = null;
-
-  for (let attempt = 0; attempt < Object.keys(payload).length; attempt++) {
-    const { error } = await supabase.from('shops').update(remaining).eq('id', shopId);
-    if (!error) {
-      shopError = null;
-      break;
+    // Never send NULL or empty string for NOT NULL columns (`name`, `whatsapp`).
+    if (cleanName) {
+      payload.name = cleanName;
     }
-    const missingMatch = error.message.match(/Could not find the '([^']+)' column/i);
-    if (missingMatch && missingMatch[1] in remaining) {
-      console.warn(`[Supabase] Column '${missingMatch[1]}' missing in shops table, omitting.`);
-      const nextRemaining = { ...remaining };
-      delete nextRemaining[missingMatch[1]];
-      remaining = nextRemaining;
-      if (Object.keys(remaining).length === 0) {
+    if (cleanWhatsapp) {
+      payload.whatsapp = cleanWhatsapp;
+    }
+
+    if (newPassword && newPassword.trim().length > 0) {
+      payload.password_hash = newPassword.trim();
+    }
+
+    // Update shops row; if an optional column is missing in schema cache, strip it and retry
+    let remaining = { ...payload };
+    let shopError: { message: string } | null = null;
+
+    for (let attempt = 0; attempt < Object.keys(payload).length; attempt++) {
+      const { error } = await supabase.from('shops').update(remaining).eq('id', shopId);
+      if (!error) {
         shopError = null;
         break;
       }
-      continue;
+      const missingMatch = error.message.match(/Could not find the '([^']+)' column/i);
+      if (missingMatch && missingMatch[1] in remaining) {
+        console.warn(`[Supabase] Column '${missingMatch[1]}' missing in shops table, omitting.`);
+        const nextRemaining = { ...remaining };
+        delete nextRemaining[missingMatch[1]];
+        remaining = nextRemaining;
+        if (Object.keys(remaining).length === 0) {
+          shopError = null;
+          break;
+        }
+        continue;
+      }
+      shopError = error;
+      break;
     }
-    shopError = error;
-    break;
-  }
 
-  if (shopError) {
-    console.error('[Supabase] Error updating shop:', shopError);
-    return { error: shopError.message };
+    if (shopError) {
+      console.error('[Supabase] Error updating shop:', shopError);
+      return { error: shopError.message };
+    }
   }
 
   const enforcedLimit = Math.max(PLAN_LIMITS[config.plan], config.items.length);

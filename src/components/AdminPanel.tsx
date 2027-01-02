@@ -24,7 +24,11 @@ import {
   User,
   Users,
 } from 'lucide-react';
-import { verifyShopPassword } from '../lib/shopService';
+import {
+  SaveShopOptions,
+  getShopWhatsappAdmin,
+  verifyShopPassword,
+} from '../lib/shopService';
 import { checkBannedItemContent } from '../utils/bannedItems';
 import {
   DbOrderRecord,
@@ -75,7 +79,11 @@ interface AdminPanelProps {
   onAddTrackerEntry: (entry: Omit<TrackerEntry, 'id' | 'updated_at'>) => void;
   onUpdateTrackerStatus: (id: string, status: OrderStatus) => void;
   onDeleteTrackerEntry: (id: string) => void;
-  onSave: (next: ShopConfig, newPassword?: string) => Promise<string | null> | void;
+  onSave: (
+    next: ShopConfig,
+    newPassword?: string,
+    options?: SaveShopOptions
+  ) => Promise<string | null> | void;
   onReset: () => void;
   onGoToStorefront: () => void;
 }
@@ -158,7 +166,10 @@ export function AdminPanel({
   const [lockSuccess, setLockSuccess] = useState('');
 
   useEffect(() => {
-    setDraft(config);
+    setDraft((prev) => ({
+      ...config,
+      whatsapp_number: config.whatsapp_number || prev.whatsapp_number,
+    }));
   }, [config]);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -167,12 +178,22 @@ export function AdminPanel({
     const ok = await verifyShopPassword(passwordInput, passwordHash, shopSlug || '');
     setCheckingAuth(false);
     if (ok) {
-      setAdminPassword(passwordInput);
+      const enteredPassword = passwordInput;
+      setAdminPassword(enteredPassword);
       setIsAuthenticated(true);
       setAuthError('');
       setPasswordInput('');
       const params = new URLSearchParams(window.location.search);
       setAdminTab(params.get('tab') === 'profile' ? 'profile' : 'dashboard');
+
+      // Hydrate the shop's real WhatsApp number from Supabase (not exposed on public_shops)
+      if (shopId) {
+        void getShopWhatsappAdmin(shopId, enteredPassword).then((wa) => {
+          if (wa) {
+            setDraft((prev) => (prev.whatsapp_number ? prev : { ...prev, whatsapp_number: wa }));
+          }
+        });
+      }
     } else {
       setAuthError('Wrong password');
     }
@@ -298,20 +319,22 @@ export function AdminPanel({
     );
   };
 
-  const handleSave = async () => {
+  const handleSave = async (options?: SaveShopOptions) => {
     const cleaned = buildSanitizedConfig();
     setDraft(cleaned);
     setSaveError('');
     setLogoError('');
     setProductImageErrors({});
 
-    // Enforce 300KB limit on shop logo URL before saving
-    const logoCheck = await checkImageUrlSize(cleaned.shop_photo);
-    if (!logoCheck.ok) {
-      const msg = logoCheck.error || 'Shop logo image is too big.';
-      setLogoError(msg);
-      setSaveError(msg);
-      return;
+    if (!options?.productsOnly) {
+      // Enforce 300KB limit on shop logo URL before saving
+      const logoCheck = await checkImageUrlSize(cleaned.shop_photo);
+      if (!logoCheck.ok) {
+        const msg = logoCheck.error || 'Shop logo image is too big.';
+        setLogoError(msg);
+        setSaveError(msg);
+        return;
+      }
     }
 
     // Enforce 300KB limit on all product image URLs before saving
@@ -336,7 +359,13 @@ export function AdminPanel({
       }
     }
 
-    const result = await onSave(cleaned, passwordEditing && newPassword.trim() ? newPassword.trim() : undefined);
+    const result = await onSave(
+      cleaned,
+      !options?.productsOnly && passwordEditing && newPassword.trim()
+        ? newPassword.trim()
+        : undefined,
+      options
+    );
     if (typeof result === 'string' && result) {
       setSaveError(result);
       return;
@@ -1931,7 +1960,7 @@ export function AdminPanel({
             )}
             <button
               type="button"
-              onClick={() => void handleSave()}
+              onClick={() => void handleSave({ productsOnly: true })}
               className="inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#166534]"
             >
               {savedNotice ? (

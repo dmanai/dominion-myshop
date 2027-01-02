@@ -16,7 +16,7 @@ import { TermsPage } from './components/TermsPage';
 const AdminPanel = lazy(() =>
   import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel }))
 );
-import { getShopBySlug, saveShopToSupabase } from './lib/shopService';
+import { SaveShopOptions, getShopBySlug, saveShopToSupabase } from './lib/shopService';
 import { buildWhatsAppUrl } from './utils/whatsapp';
 import {
   evaluateShopAvailability,
@@ -231,12 +231,13 @@ export function App() {
 
   const handleSaveConfig = async (
     next: ShopConfig,
-    newPassword?: string
+    newPassword?: string,
+    options?: SaveShopOptions
   ): Promise<string | null> => {
     if (!shopId) {
       return 'Shop is not loaded from Supabase.';
     }
-    const { error } = await saveShopToSupabase(shopId, next, newPassword);
+    const { error } = await saveShopToSupabase(shopId, next, newPassword, options);
     if (error) return error;
 
     const refreshed = await getShopBySlug(route.slug);
@@ -244,7 +245,14 @@ export function App() {
       return refreshed.message;
     }
     if (refreshed.status === 'ok') {
-      setConfig(refreshed.data.config);
+      setConfig((prev) => ({
+        ...refreshed.data.config,
+        // Preserve hydrated whatsapp_number when public_shops omits whatsapp
+        whatsapp_number:
+          refreshed.data.config.whatsapp_number ||
+          next.whatsapp_number ||
+          prev.whatsapp_number,
+      }));
       setPasswordHash(refreshed.data.passwordHash);
     } else {
       setConfig(next);
